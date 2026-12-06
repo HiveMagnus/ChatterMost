@@ -5,6 +5,10 @@ Choose the installed deployment type before running commands. Private
 `CHAT_SERVER_COMPOSE_PATH`. The native scripts do not interpret that metadata.
 Keep credentials, backup paths, diagnostics and recovery evidence private.
 
+If the installed manager predates the GitHub move, use the
+[updated manager](containers.md#manager-after-the-github-move) to fetch and
+verify releases. The same supported upgrade paths and backups apply.
+
 ## Supported paths
 
 | Installed state | Target | Supported operation |

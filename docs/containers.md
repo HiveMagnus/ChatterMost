@@ -50,8 +50,21 @@ permissions. Replace the HTTPS origin with the one your reverse proxy will serve
 tar xzf "chattermost-$VERSION.tar.gz"
 INSTALL_DIR="$HOME/chattermost-installation"
 ./chattermost-"$VERSION"/chattermost --directory "$INSTALL_DIR" setup --server-url https://chat.example.test
-"$INSTALL_DIR/chattermost" --directory "$INSTALL_DIR" start
-"$INSTALL_DIR/chattermost" --directory "$INSTALL_DIR" status
+```
+
+### Manager after the GitHub move
+
+The 0.13.2 bundle's manager expects download URLs at the former repository.
+GitHub now returns the HiveMagnus asset URLs, so the bundled manager stops on
+the first download or verification. Use the updated manager from the canonical
+repository for those operations, including upgrades of existing installations.
+Keep the extracted release files intact.
+
+```bash
+git clone https://github.com/HiveMagnus/ChatterMost.git
+MANAGER="$PWD/ChatterMost/distribution/chattermost"
+"$MANAGER" --directory "$INSTALL_DIR" start
+"$MANAGER" --directory "$INSTALL_DIR" status
 ```
 
 Do not reuse an existing directory or source-checkout `.env`. For subsequent
