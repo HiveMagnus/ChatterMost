@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Anonymous install proof using only a public release bundle and registry pulls."""
+"""Anonymous install proof for public release bundles and images."""
 import argparse
 import hashlib
 import json
@@ -26,7 +26,7 @@ work.mkdir(mode=0o700, parents=True, exist_ok=True)
 root = work / 'installation'
 root_created = False
 os.umask(0o077)
-# No source tree, local build or registry authentication is used by the installer.
+# Registry pulls use an empty Docker credential store.
 config = work / 'anonymous-docker'
 config.mkdir(exist_ok=True)
 (config / 'config.json').write_text('{"auths":{}}\n')
@@ -52,7 +52,14 @@ package = work / prefix
 try:
     subprocess.run([str(package / 'chattermost'), '--directory', str(root), 'setup', '--server-url', f'http://127.0.0.1:{args.port}', '--port', str(args.port)], check=True)
     root_created = True
-    if args.version in SETUP_WITHOUT_RECEIPT:
+    historical_origin = 'https://github.com/ChefTaco/ChatterMost' in (
+        str(release.get('html_url', '')) or ''
+    ) or "REPOSITORY = 'ChefTaco/ChatterMost'" in (package / 'chattermost').read_text()
+    if historical_origin:
+        # Verify the original bundle against the canonical asset URL before the
+        # pre-transfer manager starts. Its own cached release checks still run.
+        runpy.run_path('distribution/chattermost', run_name='download_bootstrap')['fetch_release'](root, args.version)
+    elif args.version in SETUP_WITHOUT_RECEIPT:
         # This published manager's first start requires a receipt that its setup never writes
         # (fixed in 0.12.2). Verify the setup copy against the published release first, as the
         # fixed manager's first start does.
@@ -63,9 +70,9 @@ try:
     manager['compose'](root, 'stop', 'app')
     subprocess.run([str(root / 'chattermost'), '--directory', str(root), 'start'], check=True)
     subprocess.run(['python3', 'tests/container/smoke.py', str(root), 'verify'], check=True)
-    evidence = {'version': args.version, 'architecture': os.uname().machine, 'anonymous_pull': True, 'fresh_install': True, 'restart_persistence': True, 'synthetic_http_files_bot_websocket': True, 'release_asset_digest': digest, 'images': json.loads((package / 'release.json').read_text())}
+    evidence = {'version': args.version, 'architecture': os.uname().machine, 'anonymous_pull': True, 'fresh_install': True, 'restart_persistence': True, 'synthetic_http_files_bot_websocket': True, 'release_asset_digest': digest, 'canonical_download_bootstrap': historical_origin, 'images': json.loads((package / 'release.json').read_text())}
     (work / 'public-verification.json').write_text(json.dumps(evidence, indent=2) + '\n')
-    print('Anonymous public image pulls and source-free published installation: passed')
+    print('Anonymous public image pulls and published installation: passed')
 finally:
     if not args.keep:
         if root_created:

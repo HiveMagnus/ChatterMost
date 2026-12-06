@@ -93,6 +93,21 @@ class ManagerTests(unittest.TestCase):
         self.assertFalse(self.module['compatible'](release, {**schema, 'schema_generation': 2}))
         self.assertFalse(self.module['compatible'](release, {**schema, 'lineage_ancestry': ['f' * 64]}))
 
+    def test_image_manifest_accepts_both_release_registries_and_rejects_an_unrelated_one(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            release = self.module['metadata'](self.package)
+            for owner in ('hivemagnus', 'cheftaco', 'example'):
+                candidate = {**release}
+                for key in ('app_image', 'migrator_image'):
+                    candidate[key] = release[key].replace('ghcr.io/hivemagnus/', f'ghcr.io/{owner}/')
+                (path / 'release.json').write_text(json.dumps(candidate))
+                if owner == 'example':
+                    with self.assertRaisesRegex(RuntimeError, 'expected repository'):
+                        self.module['metadata'](path)
+                else:
+                    self.assertEqual(self.module['metadata'](path), candidate)
+
     def test_start_after_rollback_validates_the_newer_lineage_instead_of_the_old_migrator(self):
         root = self.install('start-after-rollback')
         namespace = self.module['start'].__globals__

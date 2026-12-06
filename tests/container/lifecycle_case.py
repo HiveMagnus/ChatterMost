@@ -68,13 +68,13 @@ try:
     if local:
         def activate(root_arg, release):
             actual_activate(root_arg, release)
-            if module['metadata'](release)['app_image'] == f'ghcr.io/cheftaco/chattermost@{app_digest}':
+            if module['metadata'](release)['app_image'] == f'ghcr.io/hivemagnus/chattermost@{app_digest}':
                 file = root_arg / 'compose.env'
-                data = file.read_text().replace(f'ghcr.io/cheftaco/chattermost@{app_digest}', local_app).replace(f'ghcr.io/cheftaco/chattermost-migrator@{migrator_digest}', local_migrator)
+                data = file.read_text().replace(f'ghcr.io/hivemagnus/chattermost@{app_digest}', local_app).replace(f'ghcr.io/hivemagnus/chattermost-migrator@{migrator_digest}', local_migrator)
                 file.write_text(data)
         namespace['activate_files'] = activate
         def run(command, *args, **kwargs):
-            if isinstance(command, list) and command[:2] == ['docker', 'pull'] and command[-1] in {f'ghcr.io/cheftaco/chattermost@{app_digest}', f'ghcr.io/cheftaco/chattermost-migrator@{migrator_digest}'}:
+            if isinstance(command, list) and command[:2] == ['docker', 'pull'] and command[-1] in {f'ghcr.io/hivemagnus/chattermost@{app_digest}', f'ghcr.io/hivemagnus/chattermost-migrator@{migrator_digest}'}:
                 return subprocess.CompletedProcess(command, 0)
             return actual_run(command, *args, **kwargs)
         subprocess.run = run
