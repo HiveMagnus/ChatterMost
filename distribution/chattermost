@@ -85,7 +85,7 @@ def metadata(directory):
     if data.get('format') != 1 or not VERSION.fullmatch(data.get('version', '')):
         raise RuntimeError('Unsupported release manifest')
     for field, name in (('app_image', 'chattermost'), ('migrator_image', 'chattermost-migrator')):
-        if not re.fullmatch(r'ghcr.io/cheftaco/' + name + r'@sha256:[a-f0-9]{64}', data.get(field, '')):
+        if not re.fullmatch(r'ghcr\.io/(?:hivemagnus|cheftaco)/' + name + r'@sha256:[a-f0-9]{64}', data.get(field, '')):
             raise RuntimeError('Release image must be digest pinned to its expected repository')
     if not re.fullmatch(r'[a-f0-9]{40}', data.get('revision', '')):
         raise RuntimeError('Release requires a full source revision')

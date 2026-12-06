@@ -8,10 +8,18 @@ import urllib.request
 
 version = sys.argv[1]
 for name in ('chattermost', 'chattermost-migrator'):
-    query = urllib.parse.urlencode({'scope': f'repository:cheftaco/{name}:pull', 'service': 'ghcr.io'})
+    query = urllib.parse.urlencode({'scope': f'repository:hivemagnus/{name}:pull', 'service': 'ghcr.io'})
     with urllib.request.urlopen('https://ghcr.io/token?' + query, timeout=30) as response:
         token = json.load(response)['token']
-    request = urllib.request.Request(f'https://ghcr.io/v2/cheftaco/{name}/manifests/{version}', method='HEAD', headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json'})
+    request = urllib.request.Request(f'https://ghcr.io/v2/hivemagnus/{name}/manifests/{version}', method='HEAD', headers={
+        'Authorization': 'Bearer ' + token,
+        'Accept': ', '.join((
+            'application/vnd.oci.image.index.v1+json',
+            'application/vnd.oci.image.manifest.v1+json',
+            'application/vnd.docker.distribution.manifest.list.v2+json',
+            'application/vnd.docker.distribution.manifest.v2+json',
+        )),
+    })
     try:
         with urllib.request.urlopen(request, timeout=30):
             raise SystemExit('Image version already exists; choose a new immutable version')

@@ -115,7 +115,7 @@ jobs:
           file: deploy/Dockerfile
           target: runtime
           push: true
-          tags: ghcr.io/cheftaco/chattermost:${{ env.VERSION }}-${{ matrix.arch }}
+          tags: ghcr.io/hivemagnus/chattermost:${{ env.VERSION }}-${{ matrix.arch }}
           sbom: true
           provenance: mode=max
           build-args: |
@@ -130,7 +130,7 @@ jobs:
           file: deploy/Dockerfile
           target: migrator
           push: true
-          tags: ghcr.io/cheftaco/chattermost-migrator:${{ env.VERSION }}-${{ matrix.arch }}
+          tags: ghcr.io/hivemagnus/chattermost-migrator:${{ env.VERSION }}-${{ matrix.arch }}
           sbom: true
           provenance: mode=max
           build-args: |
@@ -199,7 +199,7 @@ jobs:
           outputs = []
           for name, key in (('chattermost', 'app_digest'), ('chattermost-migrator', 'migrator_digest')):
               # Anonymous: the image packages are public.
-              digest = subprocess.run(['docker', 'buildx', 'imagetools', 'inspect', f'ghcr.io/cheftaco/{name}:{version}-{arch}', '--format', '{{.Manifest.Digest}}'], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
+              digest = subprocess.run(['docker', 'buildx', 'imagetools', 'inspect', f'ghcr.io/hivemagnus/{name}:{version}-{arch}', '--format', '{{.Manifest.Digest}}'], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
               assert digest == record[key], f'{name}:{version}-{arch} does not resolve to the digest the native job pushed'
               outputs.append(f'{key}={digest}\n')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as file:
@@ -264,10 +264,10 @@ jobs:
           fi
           python3 distribution/check-image-version.py "$VERSION"
           for NAME in chattermost chattermost-migrator; do
-            docker buildx imagetools create -t "ghcr.io/cheftaco/$NAME:$VERSION" "ghcr.io/cheftaco/$NAME:$VERSION-amd64" "ghcr.io/cheftaco/$NAME:$VERSION-arm64"
+            docker buildx imagetools create -t "ghcr.io/hivemagnus/$NAME:$VERSION" "ghcr.io/hivemagnus/$NAME:$VERSION-amd64" "ghcr.io/hivemagnus/$NAME:$VERSION-arm64"
           done
-          APP_DIGEST="$(docker buildx imagetools inspect "ghcr.io/cheftaco/chattermost:$VERSION" --format '{{.Manifest.Digest}}')"
-          MIGRATOR_DIGEST="$(docker buildx imagetools inspect "ghcr.io/cheftaco/chattermost-migrator:$VERSION" --format '{{.Manifest.Digest}}')"
+          APP_DIGEST="$(docker buildx imagetools inspect "ghcr.io/hivemagnus/chattermost:$VERSION" --format '{{.Manifest.Digest}}')"
+          MIGRATOR_DIGEST="$(docker buildx imagetools inspect "ghcr.io/hivemagnus/chattermost-migrator:$VERSION" --format '{{.Manifest.Digest}}')"
           python3 distribution/package.py "$VERSION" "$APP_DIGEST" "$MIGRATOR_DIGEST" public-release
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:

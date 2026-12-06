@@ -34,8 +34,8 @@ if version != json.loads(Path('package.json').read_text())['version']:
 manifest = {
     'format': 1, 'version': version, 'lineage_ancestry': ancestry, 'lifecycle_format': 2,
     'revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
-    'app_image': f'ghcr.io/cheftaco/chattermost@{app_digest}',
-    'migrator_image': f'ghcr.io/cheftaco/chattermost-migrator@{migrator_digest}',
+    'app_image': f'ghcr.io/hivemagnus/chattermost@{app_digest}',
+    'migrator_image': f'ghcr.io/hivemagnus/chattermost-migrator@{migrator_digest}',
     'postgres_image': 'postgres:16-alpine@sha256:0cefaabd882e42bcb2a2f3dc56d3ce4770560ba62fd7f197f1a2e008fd5731ab',
     'redis_image': 'redis:7.4-alpine@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f',
     'postgres_major': 16, 'schema': schema, 'upgrade_from': policy['upgrade_from'],

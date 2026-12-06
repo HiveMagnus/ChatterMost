@@ -18,7 +18,7 @@ try:
     package = work / 'bundle' / f'chattermost-{version}'
     subprocess.run([str(package / 'chattermost'), '--directory', str(root), 'setup', '--server-url', 'http://127.0.0.1:18065', '--port', '18065', '--redis'], check=True)
     env_file = root / 'compose.env'
-    data = env_file.read_text().replace('ghcr.io/cheftaco/chattermost@sha256:' + '0' * 64, os.environ.get('CHATTERMOST_TEST_IMAGE', 'chattermost-local:release')).replace('ghcr.io/cheftaco/chattermost-migrator@sha256:' + '1' * 64, os.environ.get('CHATTERMOST_TEST_MIGRATOR', 'chattermost-migrator-local:release'))
+    data = env_file.read_text().replace('ghcr.io/hivemagnus/chattermost@sha256:' + '0' * 64, os.environ.get('CHATTERMOST_TEST_IMAGE', 'chattermost-local:release')).replace('ghcr.io/hivemagnus/chattermost-migrator@sha256:' + '1' * 64, os.environ.get('CHATTERMOST_TEST_MIGRATOR', 'chattermost-migrator-local:release'))
     env_file.write_text(data)
     manager = runpy.run_path(str(root / 'chattermost'), run_name='test_manager')
     compose = manager['compose']
