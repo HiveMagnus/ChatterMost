@@ -2,7 +2,7 @@
 
 Do not publish exploit details, credentials, live endpoints, user data, or private deployment evidence in public issues.
 
-Use GitHub's [private vulnerability report](https://github.com/ChefTaco/ChatterMost/security/advisories/new)
+Use GitHub's [private vulnerability report](https://github.com/HiveMagnus/ChatterMost/security/advisories/new)
 for this repository (private reporting is enabled). If private reporting is unavailable, open a minimal issue asking the maintainer for a private contact channel without including sensitive details. Operators should preserve evidence privately and coordinate any compromised-credential
 rotation with their deployment type. Native rotation scripts do not operate the
 Compose installation's secret files/database and must not be run against it.

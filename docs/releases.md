@@ -704,7 +704,7 @@ database migration was added. Publication does not alter an installed release.
 | `SHA256SUMS` | Hashes of the bundle, standalone manager/Compose/manifest, scan reports and lifecycle reports |
 | `scan-*.json`, `lifecycle-proof-*.json` | Filtered vulnerability findings and sanitized native lifecycle evidence |
 
-Install a completed [GitHub release](https://github.com/ChefTaco/ChatterMost/releases),
+Install a completed [GitHub release](https://github.com/HiveMagnus/ChatterMost/releases),
 not a candidate architecture tag. The latest lifecycle release is 0.13.2;
 0.12.3, 0.12.2, 0.12.0 and 0.9.0, the stepping stone, are its tested upgrade sources. The application has one writer
 and local WebSocket fanout. Both supported Linux architectures execute on native
@@ -818,13 +818,16 @@ prevents a success report. Review logs and all uploaded reports for privacy befo
 The workflow is manually dispatched, not automatically started by publication.
 
 Review the public manifest/digests and per-architecture SBOM/provenance, verify
-all downloaded checksums, and verify the archive and checksum publisher identities:
+all downloaded checksums, and verify the archive and checksum publisher identities.
+Set `VERSION` to the release version without the `v` prefix.
 
 ```bash
-gh attestation verify chattermost-0.12.1.tar.gz --repo ChefTaco/ChatterMost --signer-workflow ChefTaco/ChatterMost/.github/workflows/release.yml
-gh attestation verify SHA256SUMS --repo ChefTaco/ChatterMost --signer-workflow ChefTaco/ChatterMost/.github/workflows/release.yml
+gh attestation verify "chattermost-$VERSION.tar.gz" --repo HiveMagnus/ChatterMost --signer-workflow HiveMagnus/ChatterMost/.github/workflows/release.yml --source-ref "refs/tags/v$VERSION"
+gh attestation verify SHA256SUMS --repo HiveMagnus/ChatterMost --signer-workflow HiveMagnus/ChatterMost/.github/workflows/release.yml --source-ref "refs/tags/v$VERSION"
 ```
 
+For releases signed before the transfer, use the
+[previous publisher identity](containers.md#install-a-release).
 The [GitHub CLI reference](https://cli.github.com/manual/gh_attestation_verify)
 describes the identity checks. These commands verify the GitHub artifact
 attestations; they do not assert that the Docker build attestations have a separate

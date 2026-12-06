@@ -17,8 +17,8 @@ supported experience and verification coverage.
 
 ## Browser UI
 
-In the Hive:Magnus suite, the chat module of [HiveXUI](https://github.com/ChefTaco/HiveXUI)
-is the browser UI, deployed by the [Hive installer](https://github.com/ChefTaco/hive).
+In the Hive:Magnus suite, the chat module of [HiveXUI](https://github.com/HiveMagnus/HiveXUI)
+is the browser UI, deployed by the [Hive installer](https://github.com/HiveMagnus/Hive).
 ChatterMost keeps its own independent API and still runs on its own. Its native web
 client remains for standalone installs and native sign-in.
 
@@ -50,7 +50,7 @@ version advertisement, troubleshooting and what the tests establish.
 
 ## Install the backend
 
-Use the [0.13.2 Compose distribution](https://github.com/ChefTaco/ChatterMost/releases/tag/v0.13.2).
+Use the [0.13.2 Compose distribution](https://github.com/HiveMagnus/ChatterMost/releases/tag/v0.13.2).
 It includes the application, Postgres, persistent attachments/profile images and
 optional Redis for rate limiting. Public images support `linux/amd64` and
 `linux/arm64`; no source checkout, Node installation, registry login or local

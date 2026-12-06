@@ -27,7 +27,7 @@ import urllib.response
 
 METADATA_ENV = 'CHATTERMOST_GITHUB_RELEASE_METADATA'
 API_HOST = 'api.github.com'
-RELEASE_PATH = re.compile(r'/repos/ChefTaco/ChatterMost/releases/tags/(v0\.[0-9]+\.[0-9]+)')
+RELEASE_PATH = re.compile(r'/repos/HiveMagnus/ChatterMost/releases/tags/(v0\.[0-9]+\.[0-9]+)')
 # Credentials a release test never needs. They are removed before anything is
 # started, so docker, compose, the application and the browser cannot see one.
 CREDENTIAL_ENV = ('GITHUB_TOKEN', 'GH_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN',
