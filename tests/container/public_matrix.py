@@ -17,7 +17,7 @@ RUNNERS = {'ubuntu-24.04': 'x86_64', 'ubuntu-24.04-arm': 'aarch64'}
 
 def download_release(version):
     POLICY['version_tuple'](version)
-    repository = 'ChefTaco/ChatterMost'
+    repository = 'HiveMagnus/ChatterMost'
     with urllib.request.urlopen(f'https://api.github.com/repos/{repository}/releases/tags/v{version}', timeout=30) as response:
         published = json.load(response)
     if published.get('draft') or published.get('prerelease') or published.get('tag_name') != f'v{version}':

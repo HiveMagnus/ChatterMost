@@ -13,7 +13,7 @@ import github_api
 
 SECRET = 'example-credential-value'
 CREDENTIALS = {name: SECRET for name in github_api.CREDENTIAL_ENV}
-RELEASE_URL = 'https://api.github.com/repos/ChefTaco/ChatterMost/releases/tags/v0.3.2'
+RELEASE_URL = 'https://api.github.com/repos/HiveMagnus/ChatterMost/releases/tags/v0.3.2'
 # A started program reports its argv and whether any credential reached its
 # environment, then starts a grandchild (as docker, compose or the browser
 # would be started) that reports the same.
@@ -50,9 +50,9 @@ class ProvidedReleaseMetadataTest(unittest.TestCase):
     def test_unplanned_api_reads_fail_closed(self):
         handler = github_api.ProvidedReleaseMetadata(self.root)
         for url in (RELEASE_URL.replace('v0.3.2', 'v0.3.3'),
-                    'https://api.github.com/repos/ChefTaco/ChatterMost/releases/latest',
+                    'https://api.github.com/repos/HiveMagnus/ChatterMost/releases/latest',
                     'https://api.github.com/repos/other/repo/releases/tags/v0.3.2',
-                    'https://api.github.com/repos/ChefTaco/ChatterMost/releases/tags/v0.3.2/../../x'):
+                    'https://api.github.com/repos/HiveMagnus/ChatterMost/releases/tags/v0.3.2/../../x'):
             with self.subTest(url=url), self.assertRaises(urllib.error.URLError):
                 handler.https_open(urllib.request.Request(url))
         with self.assertRaises(urllib.error.URLError):
@@ -60,7 +60,7 @@ class ProvidedReleaseMetadataTest(unittest.TestCase):
 
     def test_other_hosts_are_left_to_the_network(self):
         handler = github_api.ProvidedReleaseMetadata(self.root)
-        for url in ('https://github.com/ChefTaco/ChatterMost/releases/download/v0.3.2/a.tar.gz',
+        for url in ('https://github.com/HiveMagnus/ChatterMost/releases/download/v0.3.2/a.tar.gz',
                     'https://objects.githubusercontent.com/a', 'https://ghcr.io/v2/'):
             self.assertIsNone(handler.https_open(urllib.request.Request(url)))
 

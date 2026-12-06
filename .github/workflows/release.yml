@@ -215,7 +215,7 @@ jobs:
           mkdir -m 700 "$METADATA"
           SOURCES="$(python3 tests/container/lifecycle.py "$VERSION" --plan)"
           for SOURCE in $(python3 -c 'import json, sys; print(" ".join(json.loads(sys.argv[1])))' "$SOURCES"); do
-            gh api "repos/ChefTaco/ChatterMost/releases/tags/v$SOURCE" > "$METADATA/v$SOURCE.json"
+            gh api "repos/HiveMagnus/ChatterMost/releases/tags/v$SOURCE" > "$METADATA/v$SOURCE.json"
           done
           echo "CHATTERMOST_GITHUB_RELEASE_METADATA=$METADATA" >> "$GITHUB_ENV"
       - name: Install native browser for lifecycle proof

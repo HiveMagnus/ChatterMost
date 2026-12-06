@@ -14,7 +14,7 @@ export function exportBrowserAdminContract(root: string, output: string): void {
     schema: 1,
     product: 'chattermost-browser-admin',
     version: 1,
-    repository: 'https://github.com/ChefTaco/ChatterMost',
+    repository: 'https://github.com/HiveMagnus/ChatterMost',
     revision,
     source,
     sha256: createHash('sha256').update(text).digest('hex')
@@ -50,7 +50,7 @@ export function exportBrowserChatContract(root: string, output: string): void {
         schema: 1,
         product: 'chattermost-browser-chat',
         version: 1,
-        repository: 'https://github.com/ChefTaco/ChatterMost',
+        repository: 'https://github.com/HiveMagnus/ChatterMost',
         revision,
         source,
         sha256: createHash('sha256').update(text).digest('hex')

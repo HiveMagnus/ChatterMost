@@ -36,7 +36,7 @@ plugin_source = Path.home() / '.docker/cli-plugins'
 if plugin_source.exists():
     (config / 'cli-plugins').symlink_to(plugin_source)
 github_api.install()
-release_url = f'https://api.github.com/repos/ChefTaco/ChatterMost/releases/tags/v{args.version}'
+release_url = f'https://api.github.com/repos/HiveMagnus/ChatterMost/releases/tags/v{args.version}'
 release = json.load(urllib.request.urlopen(release_url))
 asset = next(a for a in release['assets'] if a['name'] == f'chattermost-{args.version}.tar.gz')
 archive = work / asset['name']

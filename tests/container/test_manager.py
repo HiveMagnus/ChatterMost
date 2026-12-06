@@ -137,7 +137,7 @@ class ManagerTests(unittest.TestCase):
         receipt = root / 'releases' / self.version / '.verified.json'
         self.assertFalse(receipt.exists())
         archive = (self.work / 'bundle' / f'chattermost-{self.version}.tar.gz').read_bytes()
-        asset = {'name': f'chattermost-{self.version}.tar.gz', 'digest': 'sha256:' + hashlib.sha256(archive).hexdigest(), 'browser_download_url': f'https://github.com/ChefTaco/ChatterMost/releases/download/v{self.version}/chattermost-{self.version}.tar.gz'}
+        asset = {'name': f'chattermost-{self.version}.tar.gz', 'digest': 'sha256:' + hashlib.sha256(archive).hexdigest(), 'browser_download_url': f'https://github.com/HiveMagnus/ChatterMost/releases/download/v{self.version}/chattermost-{self.version}.tar.gz'}
         release = json.dumps({'tag_name': f'v{self.version}', 'assets': [asset]}).encode()
         namespace = self.module['start'].__globals__
         calls = []
@@ -172,7 +172,7 @@ class ManagerTests(unittest.TestCase):
     def test_release_hash_and_cached_bytes_are_both_checked(self):
         root = self.install('integrity')
         archive = (self.work / 'bundle' / f'chattermost-{self.version}.tar.gz').read_bytes()
-        asset = {'name': f'chattermost-{self.version}.tar.gz', 'digest': 'sha256:' + hashlib.sha256(archive).hexdigest(), 'browser_download_url': f'https://github.com/ChefTaco/ChatterMost/releases/download/v{self.version}/chattermost-{self.version}.tar.gz'}
+        asset = {'name': f'chattermost-{self.version}.tar.gz', 'digest': 'sha256:' + hashlib.sha256(archive).hexdigest(), 'browser_download_url': f'https://github.com/HiveMagnus/ChatterMost/releases/download/v{self.version}/chattermost-{self.version}.tar.gz'}
         release = json.dumps({'tag_name': f'v{self.version}', 'assets': [asset]}).encode()
         with patch('urllib.request.urlopen', side_effect=[io.BytesIO(release), io.BytesIO(archive)]):
             self.module['fetch_release'](root, self.version)

@@ -11,7 +11,7 @@ is process-local. Redis is optional and provides distributed abuse counters only
 ## Install a release
 
 The current published lifecycle release is
-[0.13.2](https://github.com/ChefTaco/ChatterMost/releases/tag/v0.13.2). Choose the exact
+[0.13.2](https://github.com/HiveMagnus/ChatterMost/releases/tag/v0.13.2). Choose the exact
 version you intend to install. In a fresh directory **outside a Git worktree**,
 download the bundle and checksum manifest from the same release:
 
@@ -20,22 +20,24 @@ set -eu
 VERSION=0.13.2
 mkdir "chattermost-download-$VERSION"
 cd "chattermost-download-$VERSION"
-curl --fail --location --remote-name "https://github.com/ChefTaco/ChatterMost/releases/download/v$VERSION/chattermost-$VERSION.tar.gz"
-curl --fail --location --remote-name "https://github.com/ChefTaco/ChatterMost/releases/download/v$VERSION/SHA256SUMS"
+curl --fail --location --remote-name "https://github.com/HiveMagnus/ChatterMost/releases/download/v$VERSION/chattermost-$VERSION.tar.gz"
+curl --fail --location --remote-name "https://github.com/HiveMagnus/ChatterMost/releases/download/v$VERSION/SHA256SUMS"
 awk -v archive="chattermost-$VERSION.tar.gz" '$2 == archive { print; found=1 } END { if (!found) exit 1 }' SHA256SUMS > archive.sha256
 sha256sum --check archive.sha256
 ```
 
-Verify the checksum's `OK` result before extraction. When GitHub CLI attestation
-verification is available, additionally verify the publisher and release workflow:
+Verify the checksum's `OK` result before extraction. For the release above,
+GitHub still stores the attestations under the owner that signed them:
 
 ```bash
-gh attestation verify "chattermost-$VERSION.tar.gz" --repo ChefTaco/ChatterMost --signer-workflow ChefTaco/ChatterMost/.github/workflows/release.yml
-gh attestation verify SHA256SUMS --repo ChefTaco/ChatterMost --signer-workflow ChefTaco/ChatterMost/.github/workflows/release.yml
+gh attestation verify "chattermost-$VERSION.tar.gz" --owner ChefTaco --signer-workflow ChefTaco/ChatterMost/.github/workflows/release.yml --source-ref "refs/tags/v$VERSION"
+gh attestation verify SHA256SUMS --owner ChefTaco --signer-workflow ChefTaco/ChatterMost/.github/workflows/release.yml --source-ref "refs/tags/v$VERSION"
 ```
 
-These optional publisher checks use GitHub's API; they are separate from anonymous
-GHCR image pulls. See the [GitHub CLI reference](https://cli.github.com/manual/gh_attestation_verify).
+For releases signed after the transfer, use `--repo HiveMagnus/ChatterMost` and
+`--signer-workflow HiveMagnus/ChatterMost/.github/workflows/release.yml`. The
+[GitHub CLI reference](https://cli.github.com/manual/gh_attestation_verify)
+describes these publisher checks. Anonymous GHCR image pulls are separate.
 The manager checks GitHub's archive asset digest again when downloading releases.
 Never install from a mutable `latest` image tag. `release.json` records exact
 application, migrator, database and Redis image digests.
@@ -48,8 +50,21 @@ permissions. Replace the HTTPS origin with the one your reverse proxy will serve
 tar xzf "chattermost-$VERSION.tar.gz"
 INSTALL_DIR="$HOME/chattermost-installation"
 ./chattermost-"$VERSION"/chattermost --directory "$INSTALL_DIR" setup --server-url https://chat.example.test
-"$INSTALL_DIR/chattermost" --directory "$INSTALL_DIR" start
-"$INSTALL_DIR/chattermost" --directory "$INSTALL_DIR" status
+```
+
+### Manager after the GitHub move
+
+The 0.13.2 bundle's manager expects download URLs at the former repository.
+GitHub now returns the HiveMagnus asset URLs, so the bundled manager stops on
+the first download or verification. Use the updated manager from the canonical
+repository for those operations, including upgrades of existing installations.
+Keep the extracted release files intact.
+
+```bash
+git clone https://github.com/HiveMagnus/ChatterMost.git
+MANAGER="$PWD/ChatterMost/distribution/chattermost"
+"$MANAGER" --directory "$INSTALL_DIR" start
+"$MANAGER" --directory "$INSTALL_DIR" status
 ```
 
 Do not reuse an existing directory or source-checkout `.env`. For subsequent
@@ -85,7 +100,7 @@ the same database. Do not use `docker compose down --volumes` on an installation
 ## Connect clients and Hermes
 
 After the backend is healthy behind HTTPS, add its public origin to the official
-apps using the [client guide](https://github.com/ChefTaco/ChatterMost/blob/main/docs/clients.md).
+apps using the [client guide](https://github.com/HiveMagnus/ChatterMost/blob/main/docs/clients.md).
 Human accounts are created by an administrator or through the browser invite flow.
 Mobile clients use the Mattermost-compatible API; the desktop app loads the
 included ChatterMost web UI. Background mobile push delivery is not implemented.
@@ -96,7 +111,7 @@ Hermes host. Run `hermes gateway setup` there and select **Mattermost**, the
 upstream adapter name. This uses Hermes' bundled `mattermost-platform` platform
 plugin. Set `MATTERMOST_URL` to the public origin and `MATTERMOST_ALLOWED_USERS`
 to the human users' IDs. See the
-[Hermes guide](https://github.com/ChefTaco/ChatterMost/blob/main/docs/hermes-compatibility.md)
+[Hermes guide](https://github.com/HiveMagnus/ChatterMost/blob/main/docs/hermes-compatibility.md)
 for selected-profile setup, additional bots and reply verification. ChatterMost
 installation does not install or start a Hermes gateway.
 
@@ -121,7 +136,7 @@ multi-architecture digests, supplies protected setup and coordinates migration a
 activation. Do not substitute architecture candidate tags or a hand-built image
 for the release manifest. Native image variants carry SBOM/provenance attestations;
 filtered vulnerability and lifecycle reports are separate release assets. See
-[maintainer release details](https://github.com/ChefTaco/ChatterMost/blob/main/docs/releases.md).
+[maintainer release details](https://github.com/HiveMagnus/ChatterMost/blob/main/docs/releases.md).
 
 The extracted bundle contains exactly `chattermost`, `compose.yaml`, `release.json`,
 `README.md`, `LICENSE` and `NOTICE`. The installed root additionally holds protected
@@ -190,11 +205,11 @@ state, private history, logs or screenshots enter release bundles or build input
 ## Lifecycle commands (0.3.2 and later)
 
 Follow the complete
-[upgrade and recovery procedure](https://github.com/ChefTaco/ChatterMost/blob/main/docs/upgrading.md)
+[upgrade and recovery procedure](https://github.com/HiveMagnus/ChatterMost/blob/main/docs/upgrading.md)
 for supported source versions, prechecks, failure decisions and point-in-time
 restoration semantics. The reviewed upgrades into 0.13.2 are from 0.13.0, 0.12.3, 0.12.2 and the 0.9.0 stepping stone; installations on 0.11.0 upgrade to 0.12.3 first, installations on 0.10.0 upgrade to 0.12.2 first, installations on 0.8.0 upgrade to 0.9.0 first, and installations on 0.3.2 to 0.7.2 upgrade to 0.8.0 and then 0.9.0.
 Native imports follow a separate
-[migration procedure](https://github.com/ChefTaco/ChatterMost/blob/main/docs/container-migration.md).
+[migration procedure](https://github.com/HiveMagnus/ChatterMost/blob/main/docs/container-migration.md).
 
 Use `/srv/chattermost/chattermost --directory /srv/chattermost COMMAND`. The
 interface provides `start`, `status`, `upgrade VERSION`, `backup`,
@@ -214,7 +229,7 @@ Sign-in limits count failed sign-ins only and keep their setting names and defau
 names must be unique within a team, a bot token is bound to a bot account only, and supervision
 screens more when pre- or post-moderation is on. No migration and no new setting; `rollback` to
 0.12.3, 0.12.2, 0.12.0 or 0.9.0 stays compatible. Read the
-[0.13.0 upgrade notes](https://github.com/ChefTaco/ChatterMost/blob/main/docs/releases.md#upgrade-notes-for-0130).
+[0.13.0 upgrade notes](https://github.com/HiveMagnus/ChatterMost/blob/main/docs/releases.md#upgrade-notes-for-0130).
 
 **When upgrading from 0.11.0, 0.10.0 or 0.9.0 to 0.12.0 or later, check free disk.** At its first start 0.12.0 or later copies the
 message history out of the single `default` state document into one row per post,
@@ -223,7 +238,7 @@ mirror for `rollback`. The database grows by about the size of its current state
 keep at least twice the size of the backup's `database.dump` free, plus the usual
 backup space. Startup takes longer on a large installation. `rollback` to 0.11.0,
 0.10.0 or 0.9.0 stays compatible and keeps messages written since the upgrade. Read the
-[0.12.0 upgrade notes](https://github.com/ChefTaco/ChatterMost/blob/main/docs/releases.md#upgrade-notes-for-0120).
+[0.12.0 upgrade notes](https://github.com/HiveMagnus/ChatterMost/blob/main/docs/releases.md#upgrade-notes-for-0120).
 
 **When upgrading from 0.10.0 or 0.9.0 to 0.11.0 or later, check `TRUSTED_PROXIES`** in
 `/srv/chattermost/secrets/runtime.env` (the value `setup --trusted-proxies` wrote).
@@ -233,14 +248,14 @@ trusted every address, so any client could choose its rate-limit identity with
 error instead; the upgrade then fails its readiness check and the manager restarts
 the previous release. Write the intended prefix (for example `192.0.2.0/24`) in that
 file, keeping its mode 600, before upgrading. Without Redis, rate-limit budgets now refill continuously. Read the
-[0.11.0 upgrade notes](https://github.com/ChefTaco/ChatterMost/blob/main/docs/releases.md#upgrade-notes-for-0110).
+[0.11.0 upgrade notes](https://github.com/HiveMagnus/ChatterMost/blob/main/docs/releases.md#upgrade-notes-for-0110).
 
 **When upgrading from 0.9.0 to 0.10.0 or later:** new and changed passwords are hashed with scrypt,
 and each bcrypt hash is replaced with scrypt at that account's next sign-in, so
 roll back only to 0.9.x: releases before 0.9.0 cannot verify scrypt.
 `PASSWORD_HASHING=bcrypt` keeps the old behaviour. Deleting a thread's root now
 removes the whole thread, including other people's replies. Read the
-[0.10.0 upgrade notes](https://github.com/ChefTaco/ChatterMost/blob/main/docs/releases.md#upgrade-notes-for-0100).
+[0.10.0 upgrade notes](https://github.com/HiveMagnus/ChatterMost/blob/main/docs/releases.md#upgrade-notes-for-0100).
 
 An installation on 0.8.0 first upgrades to the 0.9.0 stepping stone with the
 verified 0.9.0 bundle and manager, then to 0.13.2.
@@ -255,7 +270,7 @@ manager, then to 0.13.2.
 permanently removes attachment files of posts deleted earlier and uploads older
 than a week that no post references. Set `ORPHAN_UPLOAD_GRACE_HOURS=0` before
 upgrading to keep both, and take a backup first. Read the other
-[0.9.0 upgrade notes](https://github.com/ChefTaco/ChatterMost/blob/main/docs/releases.md#upgrade-notes-for-090)
+[0.9.0 upgrade notes](https://github.com/HiveMagnus/ChatterMost/blob/main/docs/releases.md#upgrade-notes-for-090)
 too: post `order` is newest first, the container health check is now readiness,
 and the import helper no longer takes `--token`.
 
@@ -266,7 +281,7 @@ bundle and manager, then to 0.9.0, then to 0.13.2.
 values saved through the channel Policy form by earlier releases that were never
 applied. About a minute after the upgrade it permanently deletes older posts and
 files in those channels. List and clear unwanted limits first, as described in the
-[0.8.0 upgrade notes](https://github.com/ChefTaco/ChatterMost/blob/main/docs/releases.md#upgrade-notes-for-080).
+[0.8.0 upgrade notes](https://github.com/HiveMagnus/ChatterMost/blob/main/docs/releases.md#upgrade-notes-for-080).
 
 After successful activation the new manager is installed in the installation
 root. Run `upgrade` from the directory containing the extracted bundle in that

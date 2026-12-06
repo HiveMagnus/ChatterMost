@@ -74,7 +74,7 @@ class PublicMatrixTests(unittest.TestCase):
         archive = stream.getvalue()
         digest = 'sha256:' + hashlib.sha256(archive).hexdigest()
         metadata = {'tag_name': 'v0.2.3', 'assets': [{'name': prefix + '.tar.gz', 'digest': digest,
-                    'browser_download_url': 'https://github.com/ChefTaco/ChatterMost/releases/download/v0.2.3/' + prefix + '.tar.gz'}]}
+                    'browser_download_url': 'https://github.com/HiveMagnus/ChatterMost/releases/download/v0.2.3/' + prefix + '.tar.gz'}]}
         with patch('urllib.request.urlopen', side_effect=[io.BytesIO(json.dumps(metadata).encode()), io.BytesIO(archive)]):
             policy, actual = self.module['download_release']('0.2.3')
         self.assertEqual(release, policy)
