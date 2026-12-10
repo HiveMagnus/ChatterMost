@@ -1341,7 +1341,7 @@ export class TeamService {
     });
   }
 
-  public async updateMemberRoles(teamId: string, userId: string, roles: string): Promise<TeamMemberRecord> {
+  public async updateMemberRoles(teamId: string, userId: string, roles: string, actor?: UserRecord): Promise<TeamMemberRecord> {
     const normalized = roles
       .split(/\s+/u)
       .filter((role) => role === 'team_user' || role === 'team_admin')
@@ -1354,6 +1354,9 @@ export class TeamService {
       if (member === undefined) throw notFound('Team member');
       member.roles = normalized;
       member.updateAt = nowMs();
+      if (actor !== undefined) {
+        appendAuditLog(state, { actorUserId: actor.id, action: 'team.member_roles_changed', targetId: userId, metadata: { team_id: teamId, roles: normalized } });
+      }
       return member;
     });
     return updated;
@@ -1642,11 +1645,22 @@ export class ChannelService {
 
   public async addUserToChannel(channelId: string, userId: string, roles: string, actor?: UserRecord): Promise<ChannelMemberRecord> {
     const normalizedRoles = roles.trim().length > 0 ? roles : 'channel_user';
+    // A person giving someone else access, or anyone joining a private channel, is audited;
+    // joining a public channel yourself and members added by the server itself are not.
+    let audit: ((state: StoreState) => void) | undefined;
     if (actor !== undefined) {
       const channel = this.getChannel(channelId);
       const selfJoiningPublicChannel = channel.type === 'O' && actor.id === userId && this.isTeamMember(channel.teamId, actor.id);
       if (!selfJoiningPublicChannel) {
         this.requireChannelManager(channelId, actor);
+      }
+      if (channel.type !== 'O' || actor.id !== userId) {
+        audit = (state) => appendAuditLog(state, {
+          actorUserId: actor.id,
+          action: 'channel.member_added',
+          targetId: userId,
+          metadata: { channel_id: channelId, channel_type: channel.type, roles: normalizedRoles }
+        });
       }
     }
     if (!this.store.read((state) => state.users.some((user) => user.id === userId))) {
@@ -1663,6 +1677,7 @@ export class ChannelService {
             stored.schemeUser = true;
             stored.schemeAdmin = normalizedRoles.includes('channel_admin');
             stored.lastUpdateAt = lastUpdateAt;
+            audit?.(state);
           }
         });
         return { ...existing, roles: normalizedRoles, schemeUser: true, lastUpdateAt };
@@ -1685,6 +1700,7 @@ export class ChannelService {
     };
     await this.store.write((state) => {
       state.channelMembers.push(member);
+      audit?.(state);
     });
     await this.hub.broadcast('user_added', { channel_id: channelId, user_id: userId }, { channel_id: channelId });
     return member;
@@ -1707,7 +1723,18 @@ export class ChannelService {
       this.requireChannelManager(channelId, actor);
     }
     await this.store.write((state) => {
+      const removed = state.channelMembers.some((member) => member.channelId === channelId && member.userId === userId);
       state.channelMembers = state.channelMembers.filter((member) => !(member.channelId === channelId && member.userId === userId));
+      // Someone removing another person, or leaving a private channel, is audited.
+      const channel = state.channels.find((candidate) => candidate.id === channelId);
+      if (removed && (actor.id !== userId || channel?.type !== 'O')) {
+        appendAuditLog(state, {
+          actorUserId: actor.id,
+          action: 'channel.member_removed',
+          targetId: userId,
+          metadata: { channel_id: channelId, ...(channel ? { channel_type: channel.type } : {}) }
+        });
+      }
     });
     await this.hub.broadcast('user_removed', { channel_id: channelId, user_id: userId }, { channel_id: channelId });
   }
@@ -1819,6 +1846,12 @@ export class ChannelService {
         throw notFound('Channel');
       }
       channel.agentPolicy = agentPolicy;
+      appendAuditLog(state, {
+        actorUserId: actor.id,
+        action: 'channel.agent_policy_changed',
+        targetId: channelId,
+        metadata: { channel_id: channelId, keys: Object.keys(agentPolicy) }
+      });
       if (hasRetention) {
         const previousRetention = channel.retentionDays;
         channel.retentionDays = retentionDays;

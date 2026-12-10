@@ -18,6 +18,14 @@ Hermes instructions live in the [client guide](clients.md),
 ## Unreleased
 
 - Rebuilds the suite container images with Node.js 26.15.0.
+- Adds the suite audit export, `GET /api/v1/audit/export` (HiveAuditRecord v1),
+  for Cindertrace's collector: Oathweave service tokens with
+  `chattermost:audit:read` only. Off until Oathweave is configured. See
+  [Oathweave](oathweave.md#suite-audit-export).
+- Adds `OATHWEAVE_AUDIENCE` (default `chattermost`) and `OATHWEAVE_NATIVE_ISSUERS`
+  (default none). With both unset, sign-in behaves as before.
+- Audits channel members added or removed by someone else or in a private
+  channel, team role changes and channel agent policy changes.
 
 PostgreSQL startup reads entity history in bounded pages. Large audit histories
 no longer overflow the JavaScript call stack. PostgreSQL assembles the legacy

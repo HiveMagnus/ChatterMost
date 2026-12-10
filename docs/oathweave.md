@@ -10,6 +10,12 @@ through Node's normal `NODE_EXTRA_CA_CERTS` trust configuration. Never disable T
 verification. In Oathweave, the browser client needs audience `chattermost` and an
 explicit `chattermost:session` permission.
 
+`OATHWEAVE_AUDIENCE` sets the one audience ChatterMost accepts on Oathweave tokens,
+for chat sign-in and for the audit export below. Unset or blank means `chattermost`,
+so existing installations change nothing. A suite v4 Agent server sets
+`chattermost@<serverId>`, the audience Oathweave issues for that server. Any other
+form (several audiences, spaces, upper case, a URL) stops the start.
+
 `OATHWEAVE_CHAT_IDENTITIES_JSON` is a private installation-owned array of
 `{issuer, subject, localUserId}` entries. Each identity must have one explicit
 mapping to an existing active, non-bot user. Account roles, memberships, posts and
@@ -31,7 +37,7 @@ authentication challenges cannot bypass bound-session checks.
 
 Token verification uses the suite's shared verifier from
 `@hivemagnus/hive-common`, configured with ChatterMost's established rules: user
-tokens only, RS256, exact `chattermost` audience, no clock tolerance, a required
+tokens only, RS256, the exact `OATHWEAVE_AUDIENCE` (`chattermost` by default), no clock tolerance, a required
 `roles` array, an exact `chattermost:session` permission (no wildcards) and an
 online userinfo check on every validation, without a session cache. The JWKS and
 userinfo reads are retried up to three times within about half a second after a
@@ -132,3 +138,39 @@ all other links, and recreates the server with its protected environment. It nev
 substitutes another person's account or signs in on their behalf. Use this running
 server boundary: opening a second writable RuntimeState store can lose concurrent
 messages. See also [deployment configuration](deployment.md#optional-hive-administrator-provisioning).
+
+## Suite audit export
+
+`GET /api/v1/audit/export?after=<cursor>&limit=<n>` serves ChatterMost's
+security-relevant audit entries as HiveAuditRecord v1 pages for Cindertrace's
+collector, the same contract HiveMem, HiveSkills, ArdentStudio, Embermend and
+Proser serve. Only Oathweave service tokens are accepted: the configured
+`OATHWEAVE_AUDIENCE`, the exact permission `chattermost:audit:read` (no
+wildcards), signed by `OATHWEAVE_ISSUER` or, for service tokens only, by an
+issuer listed in `OATHWEAVE_NATIVE_ISSUERS`. A missing or invalid token is a
+`401`, a token without the permission a `403`, and without Oathweave configured
+every caller gets `401`. In Oathweave, register the collector's machine client
+(`cindertrace-audit-chattermost`) with ChatterMost's audience and that
+permission.
+
+Pages are oldest first, `limit` 1 to 200 (default 100; a larger value is held
+to 200). `nextCursor` is opaque; pass it back as `after`. It is null only on an
+empty page, once caught up. Record IDs are `chattermost:audit:<sequence>`.
+
+What is exported: sign-ins (`session.login`, `session.login_failed`,
+`session.logout`) with the client address, session revocation, password
+changes, personal access token creation, account and bot creation, bot token
+regeneration and removal, account deactivation, export and erasure,
+configuration and privacy settings, supervision policy and moderator
+decisions, agent registry changes, invitations, incoming and outgoing webhook
+changes, channel retention and agent policy, members added to or removed from
+a channel by someone else or in a private channel, team role changes, archive
+imports and refused slash commands. Posts, reactions, files, emoji, profile
+images, push notifications and retention sweeps are not exported. Records
+carry IDs and a short list of metadata keys only: never message text, file
+names, the name typed at a refused sign-in, passwords, tokens or request
+digests. ChatterMost keeps its latest 2,000 audit entries; a cursor older than
+that resumes at the oldest kept entry and logs `audit_export_cursor_outside_retention`.
+
+The older `/api/v4/security/events` exporter with
+`SECURITY_FUSION_SERVICE_TOKEN_HASH` is unchanged.
