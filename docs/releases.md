@@ -23,7 +23,7 @@ Hermes instructions live in the [client guide](clients.md),
   `chattermost:audit:read` only. Off until Oathweave is configured. See
   [Oathweave](oathweave.md#suite-audit-export).
 - Adds `OATHWEAVE_AUDIENCE` (default `chattermost`) and `OATHWEAVE_NATIVE_ISSUERS`
-  (default none). With both unset, sign-in behaves as before.
+  (default none). Only ChatterMost audiences are accepted. With both unset, sign-in behaves as before.
 - Audits channel members added or removed by someone else or in a private
   channel, team members added or removed by a person, team role changes,
   private channel creation, channel deletion and channel agent policy changes.

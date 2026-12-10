@@ -13,7 +13,7 @@ const EXAMPLE_TOKEN_HASH_SECRET = 'replace-with-a-separate-token-hash-secret';
 const EXAMPLE_ADMIN_PASSWORD = 'replace-with-a-long-admin-password';
 
 /** A product audience (`chattermost`) or a per-server one (`chattermost@<serverId>`), as Oathweave issues them. */
-export const OATHWEAVE_AUDIENCE_PATTERN = /^[a-z][a-z0-9-]{0,47}(?:@(?!.*--)[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?)?$/u;
+export const OATHWEAVE_AUDIENCE_PATTERN = /^chattermost(?:@(?!.*--)[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?)?$/u;
 
 const EnvSchema = z.object({
   OATHWEAVE_ISSUER: z.preprocess(value=>value===''?undefined:value,z.url().optional()),
@@ -26,7 +26,7 @@ const EnvSchema = z.object({
     (value) => (typeof value === 'string' && value.trim() === '' ? undefined : typeof value === 'string' ? value.trim() : value),
     z
       .string()
-      .regex(OATHWEAVE_AUDIENCE_PATTERN, 'OATHWEAVE_AUDIENCE must be one audience: a product name such as chattermost, or <product>@<serverId>')
+      .regex(OATHWEAVE_AUDIENCE_PATTERN, 'OATHWEAVE_AUDIENCE must be chattermost or chattermost@<serverId>')
       .default('chattermost')
   ),
   // Oathweave native issuer names (its JWT issuer, for example hive-iam), comma-separated: accepted on service tokens only.

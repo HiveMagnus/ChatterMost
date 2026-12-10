@@ -290,9 +290,10 @@ describe('OATHWEAVE_AUDIENCE', () => {
     expect(env('  ').OATHWEAVE_AUDIENCE).toBe('chattermost');
   });
 
-  it('accepts a product or per-server audience and refuses anything else', () => {
+  it('accepts only the ChatterMost or per-server ChatterMost audience', () => {
+    expect(env('chattermost').OATHWEAVE_AUDIENCE).toBe('chattermost');
     expect(env('chattermost@srv-a').OATHWEAVE_AUDIENCE).toBe('chattermost@srv-a');
-    for (const value of ['chattermost hivemem', 'https://chat.example.test', 'Chattermost', 'chattermost@', 'chattermost@srv--a', 'chattermost,hivemem'])
+    for (const value of ['hivemem', 'hivemem@srv-a', 'chattermost hivemem', 'https://chat.example.test', 'Chattermost', 'chattermost@', 'chattermost@srv--a', 'chattermost,hivemem'])
       expect(() => env(value), value).toThrow();
   });
 });

@@ -14,7 +14,7 @@ explicit `chattermost:session` permission.
 for chat sign-in and for the audit export below. Unset or blank means `chattermost`,
 so existing installations change nothing. A suite v4 Agent server sets
 `chattermost@<serverId>`, the audience Oathweave issues for that server. Any other
-form (several audiences, spaces, upper case, a URL) stops the start.
+form (another product, several audiences, spaces, upper case, a URL) stops the start.
 
 `OATHWEAVE_CHAT_IDENTITIES_JSON` is a private installation-owned array of
 `{issuer, subject, localUserId}` entries. Each identity must have one explicit
