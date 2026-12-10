@@ -524,10 +524,24 @@ export async function createServerApp(env: AppEnv, options: ServerAppOptions = {
       throw badRequest('Invalid audit export query');
     }
     const actors = store.read((state) => new Map(state.users.map((user) => [user.id, { username: user.username, isBot: user.isBot }])));
-    const page = chatAuditExportPage(services.auditLog.list(2000), query, (id) => actors.get(id), {
-      onDropped: (count) => process.stderr.write(JSON.stringify({ level: 'warn', message: 'audit_export_records_skipped', count }) + '\n'),
-      onGap: () => process.stderr.write(JSON.stringify({ level: 'warn', message: 'audit_export_cursor_outside_retention' }) + '\n')
+    const result = chatAuditExportPage(services.auditLog.exportWindow(), query, (id) => actors.get(id), {
+      onDropped: (count) => process.stderr.write(JSON.stringify({ level: 'warn', message: 'audit_export_records_skipped', count }) + '\n')
     });
+    if (result.kind === 'ahead') throw badRequest('Audit export cursor is ahead of the newest audit entry');
+    if (result.kind === 'expired') {
+      // As the older /api/v4/security/events: a gap is reported, never skipped silently.
+      process.stderr.write(JSON.stringify({ level: 'warn', message: 'audit_export_cursor_expired' }) + '\n');
+      return c.json({
+        id: 'api.audit_export.cursor_expired',
+        code: 'CURSOR_EXPIRED',
+        message: 'The audit export cursor is older than the security audit entries still kept',
+        detailed_error: '',
+        request_id: c.get('requestId'),
+        status_code: 410,
+        earliest_available_cursor: result.earliestCursor
+      }, 410);
+    }
+    const page = result.page;
     c.header('Cache-Control', 'no-store');
     return c.json(page);
   });
@@ -816,7 +830,7 @@ export async function createServerApp(env: AppEnv, options: ServerAppOptions = {
     const body = await readJson(c, z.object({ user_id: z.string() }));
     services.teams.getTeam(c.req.param('team_id'));
     services.users.getById(body.user_id);
-    return c.json(toMattermostTeamMember(await services.teams.addUserToTeam(c.req.param('team_id'), body.user_id, '')));
+    return c.json(toMattermostTeamMember(await services.teams.addUserToTeam(c.req.param('team_id'), body.user_id, '', auth.user)));
   });
   app.delete('/api/v4/teams/:team_id/members/:user_id', async (c) => {
     const auth = await requireAuth(c, services);
@@ -826,7 +840,7 @@ export async function createServerApp(env: AppEnv, options: ServerAppOptions = {
         throw forbidden('Team admin role is required');
       }
     }
-    await services.teams.removeUserFromTeam(c.req.param('team_id'), c.req.param('user_id'));
+    await services.teams.removeUserFromTeam(c.req.param('team_id'), c.req.param('user_id'), auth.user);
     return c.json(ok());
   });
   app.put('/api/v4/teams/:team_id/members/:user_id/roles', async (c) => {

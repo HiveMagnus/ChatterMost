@@ -36,7 +36,7 @@ export class AuthenticatedRehearsalStore implements StateStore {
       const draft = structuredClone(this.state);
       const result = writer(draft);
       for (const key of Object.keys(draft) as (keyof StoreState)[]) {
-        if (!['sessions', 'auditLogs', 'auditSequence'].includes(key) && !isDeepStrictEqual(draft[key], this.state[key])) {
+        if (!['sessions', 'auditLogs', 'auditSequence', 'auditExportFloor'].includes(key) && !isDeepStrictEqual(draft[key], this.state[key])) {
           throw new Error('Durable mutations are disabled in authenticated rehearsal');
         }
       }

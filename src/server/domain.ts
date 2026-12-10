@@ -427,6 +427,8 @@ export type StoreState = {
   serverConfig: Record<string, JsonRecord>;
   privacySettings: PrivacySettingsRecord;
   auditSequence: number;
+  /** The highest export sequence of a security audit entry (one the suite audit export serves) no longer kept. */
+  auditExportFloor: number;
   auditLogs: AuditLogRecord[];
   auditOutbox: AuditOutboxRecord[];
   botOperationReceipts: BotOperationReceipt[];

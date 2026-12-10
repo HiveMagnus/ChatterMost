@@ -25,7 +25,12 @@ Hermes instructions live in the [client guide](clients.md),
 - Adds `OATHWEAVE_AUDIENCE` (default `chattermost`) and `OATHWEAVE_NATIVE_ISSUERS`
   (default none). With both unset, sign-in behaves as before.
 - Audits channel members added or removed by someone else or in a private
-  channel, team role changes and channel agent policy changes.
+  channel, team members added or removed by a person, team role changes,
+  private channel creation, channel deletion and channel agent policy changes.
+- Keeps the newest 10,000 security audit entries apart from the newest 2,000
+  other audit entries, so chat activity no longer pushes sign-ins and
+  administration out of the audit log. The newest 2,000 entries of all are kept
+  as before.
 
 PostgreSQL startup reads entity history in bounded pages. Large audit histories
 no longer overflow the JavaScript call stack. PostgreSQL assembles the legacy

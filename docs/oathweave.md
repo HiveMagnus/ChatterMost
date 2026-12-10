@@ -149,13 +149,23 @@ Proser serve. Only Oathweave service tokens are accepted: the configured
 wildcards), signed by `OATHWEAVE_ISSUER` or, for service tokens only, by an
 issuer listed in `OATHWEAVE_NATIVE_ISSUERS`. A missing or invalid token is a
 `401`, a token without the permission a `403`, and without Oathweave configured
-every caller gets `401`. In Oathweave, register the collector's machine client
+every caller gets `401`. Service tokens get the shared verifier's 30-second clock
+tolerance, because they come from Oathweave on another machine. In Oathweave, register the collector's machine client
 (`cindertrace-audit-chattermost`) with ChatterMost's audience and that
 permission.
 
 Pages are oldest first, `limit` 1 to 200 (default 100; a larger value is held
 to 200). `nextCursor` is opaque; pass it back as `after`. It is null only on an
 empty page, once caught up. Record IDs are `chattermost:audit:<sequence>`.
+
+Exported entries are kept apart from chat activity: the newest 10,000 of them,
+beside the newest 2,000 other audit entries, so a busy chat cannot push sign-ins
+or administration out while the collector cannot reach ChatterMost. The newest
+2,000 entries of all are always kept, so `/api/v4/logs` and the older exporter
+read what they read before. A cursor older than the exported entries still kept
+gets `410` with `code: "CURSOR_EXPIRED"` and `earliest_available_cursor`, never a
+page that silently skips them; record the loss before resuming from that cursor.
+A cursor past the newest entry (a store restored from an older backup) gets `400`.
 
 What is exported: sign-ins (`session.login`, `session.login_failed`,
 `session.logout`) with the client address, session revocation, password
@@ -164,13 +174,14 @@ regeneration and removal, account deactivation, export and erasure,
 configuration and privacy settings, supervision policy and moderator
 decisions, agent registry changes, invitations, incoming and outgoing webhook
 changes, channel retention and agent policy, members added to or removed from
-a channel by someone else or in a private channel, team role changes, archive
-imports and refused slash commands. Posts, reactions, files, emoji, profile
+a channel by someone else or in a private channel, team members added or removed
+by a person, team role changes, private channel creation, channel deletion,
+archive imports and refused slash commands (ChatterMost has no custom slash
+commands: every attempt to register one is refused and recorded). Posts, reactions, files, emoji, profile
 images, push notifications and retention sweeps are not exported. Records
 carry IDs and a short list of metadata keys only: never message text, file
 names, the name typed at a refused sign-in, passwords, tokens or request
-digests. ChatterMost keeps its latest 2,000 audit entries; a cursor older than
-that resumes at the oldest kept entry and logs `audit_export_cursor_outside_retention`.
+digests.
 
 The older `/api/v4/security/events` exporter with
 `SECURITY_FUSION_SERVICE_TOKEN_HASH` is unchanged.

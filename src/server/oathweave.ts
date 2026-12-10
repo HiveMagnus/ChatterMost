@@ -164,8 +164,9 @@ export function createAuditReaderVerifier(
     jwksUrl: env.OATHWEAVE_JWKS_URL,
     ...(natives.length ? { nativeIssuers: natives } : {}),
     audience: env.OATHWEAVE_AUDIENCE,
+    // The collector's tokens come from Oathweave on the Ops server, another machine: the shared
+    // verifier's default 30-second clock tolerance, as Emberfold uses.
     accept: 'service',
-    clockToleranceSec: 0,
     ...options,
     fetch: retryingReadFetch(options.fetch ?? fetch)
   });

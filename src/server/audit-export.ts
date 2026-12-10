@@ -3,6 +3,7 @@ import {
   auditDetails,
   auditExportPage,
   auditRecordId,
+  encodeAuditCursor,
   type AuditExportQuery,
   type HiveAuditPage,
   type HiveAuditRecord
@@ -73,6 +74,10 @@ const ACTIONS: Record<string, Mapping> = {
   'webhook.outgoing.deleted': { action: 'webhook.outgoing.deleted', target: 'outgoing_webhook' },
   'channel.retention_changed': { action: 'channel.retention_changed', target: 'channel' },
   'channel.agent_policy_changed': { action: 'channel.agent_policy_changed', target: 'channel' },
+  'channel.created': { action: 'channel.created', target: 'channel' },
+  'channel.deleted': { action: 'channel.deleted', target: 'channel' },
+  'team.member_added': { action: 'team.member_added', target: 'user' },
+  'team.member_removed': { action: 'team.member_removed', target: 'user' },
   'channel.member_added': { action: 'channel.member_added', target: 'user' },
   'channel.member_removed': { action: 'channel.member_removed', target: 'user' },
   'team.member_roles_changed': { action: 'team.member_roles_changed', target: 'user' },
@@ -130,27 +135,41 @@ export function auditRecord(entry: AuditLogRecord, actorOf: AuditActorLookup): H
   };
 }
 
+/** What a request for one export page gets. */
+export type ChatAuditExportResult =
+  | { kind: 'page'; page: HiveAuditPage }
+  /** The cursor is older than the security entries still kept: answer 410 with the earliest cursor to resume from. */
+  | { kind: 'expired'; earliestCursor: string }
+  /** The cursor is past the newest entry (a store restored from an older backup): answer 400. */
+  | { kind: 'ahead' };
+
 /**
- * One export page, oldest first by export sequence. `entries` is the retained audit log in any
- * order; only exported actions after the cursor are read. ChatterMost keeps the latest 2,000
- * audit entries, so a cursor older than that window resumes at the oldest one still kept and
- * `onGap` is called.
+ * One export page, oldest first by export sequence. `window` is the retained audit log (any
+ * order), the newest export sequence and the export floor: the highest sequence of a security
+ * entry no longer kept. A cursor below the floor would skip security entries, so it is refused
+ * as expired rather than resumed past the gap; a cursor past the newest entry is refused too.
  */
 export function chatAuditExportPage(
-  entries: readonly AuditLogRecord[],
+  window: { entries: readonly AuditLogRecord[]; sequence: number; floor: number },
   query: AuditExportQuery,
   actorOf: AuditActorLookup,
-  hooks: { onDropped?: (count: number) => void; onGap?: () => void } = {}
-): HiveAuditPage {
+  hooks: { onDropped?: (count: number) => void } = {}
+): ChatAuditExportResult {
   const after = typeof query.after?.id === 'number' ? query.after.id : 0;
-  const chronological = [...entries].sort((left, right) => left.exportSequence - right.exportSequence);
-  const oldest = chronological[0]?.exportSequence;
-  if (query.after && oldest !== undefined && after < oldest - 1) hooks.onGap?.();
-  const rows = chronological.filter((entry) => entry.exportSequence > after && isExportedAction(entry.action));
-  return auditExportPage(rows, {
-    limit: query.limit,
-    toRecord: (entry) => auditRecord(entry, actorOf),
-    position: (entry) => ({ id: entry.exportSequence }),
-    ...(hooks.onDropped ? { onDropped: hooks.onDropped } : {})
-  });
+  if (query.after) {
+    if (after > window.sequence) return { kind: 'ahead' };
+    if (after < window.floor) return { kind: 'expired', earliestCursor: encodeAuditCursor({ id: window.floor }) };
+  }
+  const rows = window.entries
+    .filter((entry) => entry.exportSequence > after && isExportedAction(entry.action))
+    .sort((left, right) => left.exportSequence - right.exportSequence);
+  return {
+    kind: 'page',
+    page: auditExportPage(rows, {
+      limit: query.limit,
+      toRecord: (entry) => auditRecord(entry, actorOf),
+      position: (entry) => ({ id: entry.exportSequence }),
+      ...(hooks.onDropped ? { onDropped: hooks.onDropped } : {})
+    })
+  };
 }
