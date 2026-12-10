@@ -17,6 +17,8 @@ Hermes instructions live in the [client guide](clients.md),
 
 ## Unreleased
 
+- Rebuilds the suite container images with Node.js 26.15.0.
+
 PostgreSQL startup reads entity history in bounded pages. Large audit histories
 no longer overflow the JavaScript call stack. PostgreSQL assembles the legacy
 rollback mirror at clean shutdown. Configure a positive interval explicitly to
