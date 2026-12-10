@@ -1,6 +1,9 @@
 import { browserPatchUserSchema as PatchUserSchema, browserChannelCreateSchema as ChannelCreateSchema, browserChannelPatchSchema as ChannelPatchSchema, browserDirectSchema as DirectSchema, browserPostCreateSchema as PostCreateSchema, browserPostPatchSchema as PostPatchSchema, browserPostSearchSchema as PostSearchSchema, browserReactionSchema as ReactionSchema } from "../shared/browser-chat.js";
 import { AuthenticatedRehearsalStore, rehearsalRequestAllowed } from './rehearsal.js';
-import { configuredBrowserOrigins } from './oathweave.js';
+import { configuredBrowserOrigins, createAuditReaderVerifier } from './oathweave.js';
+import { AUDIT_EXPORT_PATH, chatAuditExportPage } from './audit-export.js';
+import { parseAuditExportQuery, type AuditExportQuery } from '@hivemagnus/hive-common/audit';
+import { isOathweaveError } from '@hivemagnus/hive-common/oathweave';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 
@@ -296,6 +299,7 @@ export async function createServerApp(env: AppEnv, options: ServerAppOptions = {
   const abuseControl = new AbuseControl(env);
   if (!env.PREFLIGHT_MODE) await abuseControl.initialize();
   const signInThrottle = abuseControl.signInThrottle(options.signInDelay === undefined ? {} : { sleep: options.signInDelay });
+  const auditReader = createAuditReaderVerifier(env);
 
   const app = new Hono<AppHonoEnv>();
   if (env.PREFLIGHT_MODE) {
@@ -496,6 +500,50 @@ export async function createServerApp(env: AppEnv, options: ServerAppOptions = {
       nextCursor: page.at(-1)?.exportSequence.toString() ?? cursor ?? null,
       earliestAvailableCursor: earliestSequence === undefined ? null : String(earliestSequence - 1),
     });
+  });
+  // Suite audit export (HiveAuditRecord v1) for Cindertrace's collector: Oathweave service tokens
+  // with chattermost:audit:read only. Sign-ins, sessions and tokens, accounts and bots,
+  // administration, supervision, invitations, webhooks and channel or team permissions.
+  app.get(AUDIT_EXPORT_PATH, async (c) => {
+    const bearer = /^Bearer (\S+)$/u.exec(c.req.header('authorization') ?? '')?.[1];
+    if (!auditReader || !bearer) throw unauthorized('An Oathweave service token is required');
+    try {
+      await auditReader(bearer);
+    } catch (error) {
+      if (isOathweaveError(error) && error.reason === 'insufficient_permission') throw forbidden('Permission required');
+      if (isOathweaveError(error) && error.status === 503) {
+        throw new HttpAppError('api.audit_export.identity_unavailable', 'Identity verification is unavailable', 503);
+      }
+      throw unauthorized('Invalid identity token');
+    }
+    let query: AuditExportQuery;
+    try {
+      query = parseAuditExportQuery(new URL(c.req.url).searchParams);
+      if (query.after && (typeof query.after.id !== 'number' || query.after.at !== undefined)) throw new Error('cursor');
+    } catch {
+      throw badRequest('Invalid audit export query');
+    }
+    const actors = store.read((state) => new Map(state.users.map((user) => [user.id, { username: user.username, isBot: user.isBot }])));
+    const result = chatAuditExportPage(services.auditLog.exportWindow(), query, (id) => actors.get(id), {
+      onDropped: (count) => process.stderr.write(JSON.stringify({ level: 'warn', message: 'audit_export_records_skipped', count }) + '\n')
+    });
+    if (result.kind === 'ahead') throw badRequest('Audit export cursor is ahead of the newest audit entry');
+    if (result.kind === 'expired') {
+      // As the older /api/v4/security/events: a gap is reported, never skipped silently.
+      process.stderr.write(JSON.stringify({ level: 'warn', message: 'audit_export_cursor_expired' }) + '\n');
+      return c.json({
+        id: 'api.audit_export.cursor_expired',
+        code: 'CURSOR_EXPIRED',
+        message: 'The audit export cursor is older than the security audit entries still kept',
+        detailed_error: '',
+        request_id: c.get('requestId'),
+        status_code: 410,
+        earliest_available_cursor: result.earliestCursor
+      }, 410);
+    }
+    const page = result.page;
+    c.header('Cache-Control', 'no-store');
+    return c.json(page);
   });
   app.get('/api/v4/license/client', (c) => c.json(services.config.license()));
   app.get('/api/v4/plugins/webapp', async (c) => {
@@ -782,7 +830,7 @@ export async function createServerApp(env: AppEnv, options: ServerAppOptions = {
     const body = await readJson(c, z.object({ user_id: z.string() }));
     services.teams.getTeam(c.req.param('team_id'));
     services.users.getById(body.user_id);
-    return c.json(toMattermostTeamMember(await services.teams.addUserToTeam(c.req.param('team_id'), body.user_id, '')));
+    return c.json(toMattermostTeamMember(await services.teams.addUserToTeam(c.req.param('team_id'), body.user_id, '', auth.user)));
   });
   app.delete('/api/v4/teams/:team_id/members/:user_id', async (c) => {
     const auth = await requireAuth(c, services);
@@ -792,7 +840,7 @@ export async function createServerApp(env: AppEnv, options: ServerAppOptions = {
         throw forbidden('Team admin role is required');
       }
     }
-    await services.teams.removeUserFromTeam(c.req.param('team_id'), c.req.param('user_id'));
+    await services.teams.removeUserFromTeam(c.req.param('team_id'), c.req.param('user_id'), auth.user);
     return c.json(ok());
   });
   app.put('/api/v4/teams/:team_id/members/:user_id/roles', async (c) => {
@@ -801,7 +849,7 @@ export async function createServerApp(env: AppEnv, options: ServerAppOptions = {
     const body = await readJson(c, z.object({ roles: z.string() }));
     return c.json(
       toMattermostTeamMember(
-        await services.teams.updateMemberRoles(c.req.param('team_id'), c.req.param('user_id'), body.roles)
+        await services.teams.updateMemberRoles(c.req.param('team_id'), c.req.param('user_id'), body.roles, auth.user)
       )
     );
   });

@@ -2,6 +2,7 @@ import { assertNewBotOperation, botOperationDigest, durableBotOperation, recordB
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createChatIdentity } from './oathweave.js';
+import { isExportedAction } from './audit-export.js';
 import path from 'node:path';
 
 import { HttpAppError, badRequest, conflict, createId, forbidden, notFound, nowMs, unauthorized, type JsonRecord, type MattermostAutocompleteSuggestion, type MattermostChannelType, type MattermostCommandResponse, type MattermostUserStatus, type WebSocketBroadcast, type WebSocketEventEnvelope, type WebSocketResponseFrame } from '../shared/mattermost.js';
@@ -74,6 +75,13 @@ export type UploadInput = {
 
 const allowedUploadMimeTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'text/plain']);
 const auditOutboxRetention = 2000;
+/** Audit entries kept that the suite audit export does not serve (posts, reactions, files, ...). */
+export const AUDIT_LOG_RETENTION = 2000;
+/**
+ * Security audit entries (the ones the suite audit export serves) kept, apart from the others, so
+ * chat activity cannot push sign-ins and administration out while the collector is away.
+ */
+export const SECURITY_AUDIT_RETENTION = 10_000;
 const MAX_PREFERENCES_PER_USER = 2000;
 /**
  * The most one account's preferences may hold in total (category, name and value text). Official
@@ -170,6 +178,11 @@ export class AuditLogService {
 
   public list(limit = 200): AuditLogRecord[] {
     return this.store.read((state) => state.auditLogs.slice(0, limit));
+  }
+
+  /** Every retained entry (newest first), the newest export sequence and the export floor, read together. */
+  public exportWindow(): { entries: AuditLogRecord[]; sequence: number; floor: number } {
+    return this.store.read((state) => ({ entries: [...state.auditLogs], sequence: state.auditSequence, floor: state.auditExportFloor }));
   }
 
   public enqueue(
@@ -280,11 +293,34 @@ export function appendAuditLog(
     metadata: input.metadata ?? {}
   };
   state.auditLogs.unshift(entry);
-  state.auditLogs = state.auditLogs.slice(0, 2000);
+  trimAuditLog(state);
   if (input.action.includes('moderator') || input.action.includes('supervision')) {
     state.metrics.moderationActions += 1;
   }
   return entry;
+}
+
+/**
+ * Keeps the newest {@link SECURITY_AUDIT_RETENTION} security entries and the newest
+ * {@link AUDIT_LOG_RETENTION} others, in their order. The newest 2,000 entries of all are always
+ * kept, so everything that read the newest 2,000 before reads the same. A security entry that
+ * goes raises `auditExportFloor`, so the export can tell a cursor that would skip it.
+ */
+export function trimAuditLog(state: StoreState): void {
+  if (state.auditLogs.length <= AUDIT_LOG_RETENTION) return;
+  let security = 0;
+  let others = 0;
+  let dropped = false;
+  const kept: AuditLogRecord[] = [];
+  for (const entry of state.auditLogs) {
+    if (isExportedAction(entry.action) ? security++ < SECURITY_AUDIT_RETENTION : others++ < AUDIT_LOG_RETENTION) {
+      kept.push(entry);
+      continue;
+    }
+    dropped = true;
+    if (isExportedAction(entry.action)) state.auditExportFloor = Math.max(state.auditExportFloor, entry.exportSequence);
+  }
+  if (dropped) state.auditLogs = kept;
 }
 
 function compactAuditOutbox(state: StoreState): void {
@@ -1295,7 +1331,11 @@ export class TeamService {
     return member;
   }
 
-  public async addUserToTeam(teamId: string, userId: string, roles: string): Promise<TeamMemberRecord> {
+  public async addUserToTeam(teamId: string, userId: string, roles: string, actor?: UserRecord): Promise<TeamMemberRecord> {
+    // Members a person adds are audited; members the server adds itself (bootstrap, invites, bots) are not.
+    const audit = (state: StoreState) => {
+      if (actor !== undefined) appendAuditLog(state, { actorUserId: actor.id, action: 'team.member_added', targetId: userId, metadata: { team_id: teamId, roles } });
+    };
     const existing = this.store.read((state) => state.teamMembers.find((member) => member.teamId === teamId && member.userId === userId));
     if (existing !== undefined) {
       if (existing.deleteAt === 0) return existing;
@@ -1303,6 +1343,7 @@ export class TeamService {
       await this.store.write((state) => {
         const stored = state.teamMembers.find((member) => member.id === existing.id);
         if (stored !== undefined) Object.assign(stored, { roles, updateAt, deleteAt: 0 });
+        audit(state);
       });
       return { ...existing, roles, updateAt, deleteAt: 0 };
     }
@@ -1318,11 +1359,12 @@ export class TeamService {
     };
     await this.store.write((state) => {
       state.teamMembers.push(member);
+      audit(state);
     });
     return member;
   }
 
-  public async removeUserFromTeam(teamId: string, userId: string): Promise<void> {
+  public async removeUserFromTeam(teamId: string, userId: string, actor?: UserRecord): Promise<void> {
     this.getMember(teamId, userId);
     const now = nowMs();
     await this.store.write((state) => {
@@ -1332,6 +1374,9 @@ export class TeamService {
       if (member === undefined) throw notFound('Team member');
       member.deleteAt = now;
       member.updateAt = now;
+      if (actor !== undefined) {
+        appendAuditLog(state, { actorUserId: actor.id, action: 'team.member_removed', targetId: userId, metadata: { team_id: teamId } });
+      }
       // Archived channels too: a membership left there would keep the removed member's access
       // to the channel's history through every route that checks membership alone.
       const teamChannelIds = new Set(state.channels.filter((channel) => channel.teamId === teamId).map((channel) => channel.id));
@@ -1341,7 +1386,7 @@ export class TeamService {
     });
   }
 
-  public async updateMemberRoles(teamId: string, userId: string, roles: string): Promise<TeamMemberRecord> {
+  public async updateMemberRoles(teamId: string, userId: string, roles: string, actor?: UserRecord): Promise<TeamMemberRecord> {
     const normalized = roles
       .split(/\s+/u)
       .filter((role) => role === 'team_user' || role === 'team_admin')
@@ -1354,6 +1399,9 @@ export class TeamService {
       if (member === undefined) throw notFound('Team member');
       member.roles = normalized;
       member.updateAt = nowMs();
+      if (actor !== undefined) {
+        appendAuditLog(state, { actorUserId: actor.id, action: 'team.member_roles_changed', targetId: userId, metadata: { team_id: teamId, roles: normalized } });
+      }
       return member;
     });
     return updated;
@@ -1578,6 +1626,11 @@ export class ChannelService {
           now
         )
       );
+      // A private channel a person creates is a new access boundary: audited. Public channels,
+      // conversations and channels the server makes itself are not.
+      if (input.actor !== undefined && input.type === 'P') {
+        appendAuditLog(state, { actorUserId: input.actor.id, action: 'channel.created', targetId: channel.id, metadata: { channel_id: channel.id, team_id: input.teamId, channel_type: 'P' } });
+      }
     });
     this.searchIndex.invalidate();
     await this.hub.broadcast('channel_created', { channel_id: channel.id }, input.type === 'O' ? { team_id: input.teamId } : { channel_id: channel.id });
@@ -1633,6 +1686,7 @@ export class ChannelService {
       channel.deleteAt = nowMs();
       channel.updateAt = nowMs();
       channel.deleteBy = actor.id;
+      appendAuditLog(state, { actorUserId: actor.id, action: 'channel.deleted', targetId: channelId, metadata: { channel_id: channelId, team_id: channel.teamId, channel_type: channel.type } });
       return channel;
     });
     this.searchIndex.invalidate();
@@ -1642,11 +1696,22 @@ export class ChannelService {
 
   public async addUserToChannel(channelId: string, userId: string, roles: string, actor?: UserRecord): Promise<ChannelMemberRecord> {
     const normalizedRoles = roles.trim().length > 0 ? roles : 'channel_user';
+    // A person giving someone else access, or anyone joining a private channel, is audited;
+    // joining a public channel yourself and members added by the server itself are not.
+    let audit: ((state: StoreState) => void) | undefined;
     if (actor !== undefined) {
       const channel = this.getChannel(channelId);
       const selfJoiningPublicChannel = channel.type === 'O' && actor.id === userId && this.isTeamMember(channel.teamId, actor.id);
       if (!selfJoiningPublicChannel) {
         this.requireChannelManager(channelId, actor);
+      }
+      if (channel.type !== 'O' || actor.id !== userId) {
+        audit = (state) => appendAuditLog(state, {
+          actorUserId: actor.id,
+          action: 'channel.member_added',
+          targetId: userId,
+          metadata: { channel_id: channelId, channel_type: channel.type, roles: normalizedRoles }
+        });
       }
     }
     if (!this.store.read((state) => state.users.some((user) => user.id === userId))) {
@@ -1663,6 +1728,7 @@ export class ChannelService {
             stored.schemeUser = true;
             stored.schemeAdmin = normalizedRoles.includes('channel_admin');
             stored.lastUpdateAt = lastUpdateAt;
+            audit?.(state);
           }
         });
         return { ...existing, roles: normalizedRoles, schemeUser: true, lastUpdateAt };
@@ -1685,6 +1751,7 @@ export class ChannelService {
     };
     await this.store.write((state) => {
       state.channelMembers.push(member);
+      audit?.(state);
     });
     await this.hub.broadcast('user_added', { channel_id: channelId, user_id: userId }, { channel_id: channelId });
     return member;
@@ -1707,7 +1774,18 @@ export class ChannelService {
       this.requireChannelManager(channelId, actor);
     }
     await this.store.write((state) => {
+      const removed = state.channelMembers.some((member) => member.channelId === channelId && member.userId === userId);
       state.channelMembers = state.channelMembers.filter((member) => !(member.channelId === channelId && member.userId === userId));
+      // Someone removing another person, or leaving a private channel, is audited.
+      const channel = state.channels.find((candidate) => candidate.id === channelId);
+      if (removed && (actor.id !== userId || channel?.type !== 'O')) {
+        appendAuditLog(state, {
+          actorUserId: actor.id,
+          action: 'channel.member_removed',
+          targetId: userId,
+          metadata: { channel_id: channelId, ...(channel ? { channel_type: channel.type } : {}) }
+        });
+      }
     });
     await this.hub.broadcast('user_removed', { channel_id: channelId, user_id: userId }, { channel_id: channelId });
   }
@@ -1819,6 +1897,12 @@ export class ChannelService {
         throw notFound('Channel');
       }
       channel.agentPolicy = agentPolicy;
+      appendAuditLog(state, {
+        actorUserId: actor.id,
+        action: 'channel.agent_policy_changed',
+        targetId: channelId,
+        metadata: { channel_id: channelId, keys: Object.keys(agentPolicy) }
+      });
       if (hasRetention) {
         const previousRetention = channel.retentionDays;
         channel.retentionDays = retentionDays;

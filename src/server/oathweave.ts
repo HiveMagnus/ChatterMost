@@ -4,6 +4,7 @@ import {
   createOathweaveVerifier,
   requireIdentityLink,
   requirePermissions,
+  type OathweaveServicePrincipal,
   type OathweaveUserPrincipal,
   type OathweaveVerifierOptions
 } from '@hivemagnus/hive-common/oathweave';
@@ -22,8 +23,11 @@ const linksSchema = z
   )
   .max(10000);
 
+/** The resource audience when `OATHWEAVE_AUDIENCE` is unset. */
 export const CHAT_AUDIENCE = 'chattermost';
 export const CHAT_SESSION_PERMISSION = 'chattermost:session';
+/** The permission an Oathweave service token needs to read the suite audit export. */
+export const CHAT_AUDIT_READ_PERMISSION = 'chattermost:audit:read';
 
 export type ChatVerifierOptions = Pick<
   OathweaveVerifierOptions,
@@ -103,7 +107,8 @@ export function createChatIdentity(env: AppEnv) {
   const verify = createChatVerifier({
     issuer: env.OATHWEAVE_ISSUER,
     jwksUrl: env.OATHWEAVE_JWKS_URL,
-    userinfoUrl: env.OATHWEAVE_USERINFO_URL
+    userinfoUrl: env.OATHWEAVE_USERINFO_URL,
+    audience: env.OATHWEAVE_AUDIENCE
   });
   const key = createHash('sha256')
     .update('chattermost:oathweave:session:v1\0')
@@ -134,6 +139,42 @@ export function createChatIdentity(env: AppEnv) {
     return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
   }
   return { authenticate, seal, open };
+}
+
+/** Comma-separated `OATHWEAVE_NATIVE_ISSUERS`; empty when unset. */
+export const nativeIssuers = (value: string): string[] =>
+  value.split(',').map((item) => item.trim()).filter(Boolean);
+
+export type AuditReaderVerifier = (token: string) => Promise<OathweaveServicePrincipal>;
+
+/**
+ * Verifies the Oathweave service tokens that read the suite audit export (Cindertrace's
+ * collector): service principals only, the configured audience, and the exact
+ * `chattermost:audit:read` permission. Undefined when Oathweave is not configured, so no token
+ * is accepted. Native issuers (`OATHWEAVE_NATIVE_ISSUERS`) are accepted for service tokens only.
+ */
+export function createAuditReaderVerifier(
+  env: AppEnv,
+  options: Pick<OathweaveVerifierOptions, 'fetch' | 'now' | 'keys'> = {}
+): AuditReaderVerifier | undefined {
+  if (!env.OATHWEAVE_ISSUER || !env.OATHWEAVE_JWKS_URL) return undefined;
+  const natives = nativeIssuers(env.OATHWEAVE_NATIVE_ISSUERS);
+  const verifier = createOathweaveVerifier({
+    issuer: env.OATHWEAVE_ISSUER,
+    jwksUrl: env.OATHWEAVE_JWKS_URL,
+    ...(natives.length ? { nativeIssuers: natives } : {}),
+    audience: env.OATHWEAVE_AUDIENCE,
+    // The collector's tokens come from Oathweave on the Ops server, another machine: the shared
+    // verifier's default 30-second clock tolerance, as Emberfold uses.
+    accept: 'service',
+    ...options,
+    fetch: retryingReadFetch(options.fetch ?? fetch)
+  });
+  return async (token: string) => {
+    const principal = await verifier.verifyService(token);
+    requirePermissions(principal, [CHAT_AUDIT_READ_PERMISSION], { wildcards: false });
+    return principal;
+  };
 }
 
 /** Exact opt-in console origins preserve the native Mattermost public URL. */

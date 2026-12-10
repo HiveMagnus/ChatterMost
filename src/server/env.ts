@@ -12,12 +12,25 @@ const EXAMPLE_COOKIE_SECRET = 'replace-with-at-least-32-random-characters';
 const EXAMPLE_TOKEN_HASH_SECRET = 'replace-with-a-separate-token-hash-secret';
 const EXAMPLE_ADMIN_PASSWORD = 'replace-with-a-long-admin-password';
 
+/** A product audience (`chattermost`) or a per-server one (`chattermost@<serverId>`), as Oathweave issues them. */
+export const OATHWEAVE_AUDIENCE_PATTERN = /^chattermost(?:@(?!.*--)[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?)?$/u;
+
 const EnvSchema = z.object({
   OATHWEAVE_ISSUER: z.preprocess(value=>value===''?undefined:value,z.url().optional()),
   OATHWEAVE_JWKS_URL: z.preprocess(value=>value===''?undefined:value,z.url().optional()),
   OATHWEAVE_USERINFO_URL: z.preprocess(value=>value===''?undefined:value,z.url().optional()),
   OATHWEAVE_BROWSER_ORIGINS_JSON: z.string().default('[]'),
   OATHWEAVE_CHAT_IDENTITIES_JSON: z.string().default('[]'),
+  // The one audience accepted on Oathweave tokens: chattermost, or chattermost@<serverId> on a suite v4 Agent server.
+  OATHWEAVE_AUDIENCE: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : typeof value === 'string' ? value.trim() : value),
+    z
+      .string()
+      .regex(OATHWEAVE_AUDIENCE_PATTERN, 'OATHWEAVE_AUDIENCE must be chattermost or chattermost@<serverId>')
+      .default('chattermost')
+  ),
+  // Oathweave native issuer names (its JWT issuer, for example hive-iam), comma-separated: accepted on service tokens only.
+  OATHWEAVE_NATIVE_ISSUERS: z.string().default(''),
   HIVE_ADMIN_PROVISIONING_SECRET: z.preprocess(value => value === '' ? undefined : value, z.string().regex(/^[a-f0-9]{64}$/u).optional()),
   DATABASE_URL: z.string().min(1),
   SERVER_URL: z.url(),

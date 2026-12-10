@@ -70,6 +70,7 @@ export function createEmptyState(): StoreState {
       updateAt: now
     },
     auditSequence: 0,
+    auditExportFloor: 0,
     auditLogs: [],
     auditOutbox: [],
     botOperationReceipts: [],
@@ -763,6 +764,7 @@ function hydrateState(input: Partial<StoreState>): StoreState {
     serverConfig: input.serverConfig ?? empty.serverConfig,
     privacySettings: input.privacySettings ?? empty.privacySettings,
     auditSequence: auditLogs.reduce((max, record) => Math.max(max, record.exportSequence), Math.max(input.auditSequence ?? 0, 0)),
+    auditExportFloor: input.auditExportFloor ?? legacyAuditExportFloor(auditLogs, input.auditSequence),
     auditLogs,
     auditOutbox: input.auditOutbox ?? empty.auditOutbox,
     botOperationReceipts: input.botOperationReceipts ?? empty.botOperationReceipts,
@@ -775,6 +777,15 @@ function hydrateState(input: Partial<StoreState>): StoreState {
     outgoingWebhooks: input.outgoingWebhooks ?? empty.outgoingWebhooks,
     metrics: input.metrics ?? empty.metrics
   };
+}
+
+/**
+ * A state from before the export floor was kept: every entry before the oldest one kept may have
+ * been a security entry, so they all count as gone.
+ */
+export function legacyAuditExportFloor(records: readonly AuditLogRecord[], sequence: number | undefined): number {
+  if (records.length === 0) return Math.max(sequence ?? 0, 0);
+  return Math.max(0, records.reduce((min, record) => Math.min(min, record.exportSequence), Number.POSITIVE_INFINITY) - 1);
 }
 
 function hydrateAuditLogs(records: AuditLogRecord[]): AuditLogRecord[] {
