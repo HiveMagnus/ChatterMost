@@ -16,6 +16,48 @@ describe('Oathweave chat sessions', () => {
     keys = await generateKeyPair('RS256');
   });
   afterEach(() => vi.unstubAllGlobals());
+  it('provisions one unprivileged local user for a verified linked session and refuses other Agent servers', async () => {
+    const issuer = 'https://ops.example.test/api/oathweave';
+    const site = 'https://chat.example.test';
+    let active = true;
+    const jwk = { ...(await exportJWK(keys.publicKey)), kid: 'linked' };
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = input instanceof Request ? input.url : typeof input === 'string' ? input : input.href;
+      if (url.endsWith('/jwks')) return Response.json({ keys: [jwk] });
+      return active ? Response.json({ sub: 'assigned-user' }) : new Response(null, { status: 401 });
+    }));
+    const server = await createTestServer({
+      SERVER_URL: site,
+      OATHWEAVE_ISSUER: issuer,
+      OATHWEAVE_JWKS_URL: issuer + '/jwks',
+      OATHWEAVE_USERINFO_URL: issuer + '/userinfo',
+      OATHWEAVE_BROWSER_ORIGINS_JSON: JSON.stringify([site]),
+      OATHWEAVE_AUDIENCE: 'chattermost@agents-one',
+      OATHWEAVE_CHAT_IDENTITIES_JSON: '[]'
+    });
+    const token = (installation: string) => new SignJWT({
+      actorType: 'USER', sessionId: 'fixture-session', clientId: 'hivexui-agents--agents-one',
+      roles: ['SUPER_ADMIN'], permissions: ['chattermost:session'], hive_installation: installation
+    }).setProtectedHeader({ alg: 'RS256', kid: 'linked' }).setSubject('assigned-user').setIssuer(issuer)
+      .setAudience('chattermost@agents-one').setJti(crypto.randomUUID()).setIssuedAt().setExpirationTime('5m').sign(keys.privateKey);
+    const exchange = async (installation: string) => server.app.request('/api/v4/auth/oathweave/session', {
+      method: 'POST', headers: { authorization: 'Bearer ' + await token(installation), origin: site }
+    });
+    expect((await exchange('agents-two')).status).toBe(401);
+    const a = await exchange('agents-one');
+    const b = await exchange('agents-one');
+    expect([a.status, b.status]).toEqual([200, 200]);
+    const { user } = await a.json() as { user: { id: string; roles: string } };
+    expect(user.roles).toBe('system_user');
+    expect((await b.json() as { user: { id: string } }).user.id).toBe(user.id);
+    expect(server.store.read(state => state.users.filter(candidate => candidate.oathweaveIdentityKey))).toHaveLength(1);
+    expect((await server.app.request('/api/v4/users/login', { method: 'POST' })).status).toBe(403);
+    const cookie = a.headers.get('set-cookie')?.split(';')[0];
+    if (!cookie) throw new Error('Linked session did not return a cookie');
+    expect((await server.app.request('/api/v4/users/me', { headers: { cookie } })).status).toBe(200);
+    active = false;
+    expect((await server.app.request('/api/v4/users/me', { headers: { cookie } })).status).toBe(401);
+  });
   it('exchanges only explicit account links, encrypts credentials and revalidates cookie sessions', async () => {
     const server = await createTestServer({
       SERVER_URL: 'https://chat.example.test',

@@ -110,7 +110,8 @@ describe('suite audit export', () => {
         })
       );
     const user = (audience: string) =>
-      sign({ actorType: 'USER', sessionId: 'fake-session', clientId: 'hivexui-chattermost', roles: ['SUPER_ADMIN'], permissions: ['chattermost:session'] }, { audience, subject: 'fake-subject' });
+      sign({ actorType: 'USER', sessionId: 'fake-session', clientId: 'hivexui-chattermost', roles: ['SUPER_ADMIN'],
+        permissions: ['chattermost:session'], ...(audience === 'chattermost@srv-a' ? { hive_installation: 'srv-a' } : {}) }, { audience, subject: 'fake-subject' });
     await expect(must(identity()).authenticate(await user('chattermost'))).resolves.toMatchObject({ localUserId: 'local-user' });
     await expect(must(identity()).authenticate(await user('chattermost@srv-a'))).rejects.toThrow();
     await expect(must(identity('chattermost@srv-a')).authenticate(await user('chattermost@srv-a'))).resolves.toMatchObject({ localUserId: 'local-user' });

@@ -1,6 +1,6 @@
 import { browserPatchUserSchema as PatchUserSchema, browserChannelCreateSchema as ChannelCreateSchema, browserChannelPatchSchema as ChannelPatchSchema, browserDirectSchema as DirectSchema, browserPostCreateSchema as PostCreateSchema, browserPostPatchSchema as PostPatchSchema, browserPostSearchSchema as PostSearchSchema, browserReactionSchema as ReactionSchema } from "../shared/browser-chat.js";
 import { AuthenticatedRehearsalStore, rehearsalRequestAllowed } from './rehearsal.js';
-import { configuredBrowserOrigins, createAuditReaderVerifier } from './oathweave.js';
+import { chatAgentServer, configuredBrowserOrigins, createAuditReaderVerifier } from './oathweave.js';
 import { AUDIT_EXPORT_PATH, chatAuditExportPage } from './audit-export.js';
 import { parseAuditExportQuery, type AuditExportQuery } from '@hivemagnus/hive-common/audit';
 import { isOathweaveError } from '@hivemagnus/hive-common/oathweave';
@@ -582,6 +582,7 @@ export async function createServerApp(env: AppEnv, options: ServerAppOptions = {
     return c.json({user:toMattermostUser(result.user,{includeEmail:true}),expires_at:result.expiresAt});
   });
   app.post('/api/v4/users/login', async (c) => {
+    if (chatAgentServer(env.OATHWEAVE_AUDIENCE)) throw forbidden('Sign in through the Ops server');
     const body = await readJson(c, LoginSchema);
     // Refused only for this client address's own failures; failures from elsewhere add a bounded
     // wait and never turn a correct password away.

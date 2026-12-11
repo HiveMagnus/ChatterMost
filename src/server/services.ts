@@ -1,7 +1,7 @@
 import { assertNewBotOperation, botOperationDigest, durableBotOperation, recordBotOperation } from './bot-operations.js';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { createChatIdentity } from './oathweave.js';
+import { chatAgentServer, createChatIdentity } from './oathweave.js';
 import { isExportedAction } from './audit-export.js';
 import path from 'node:path';
 
@@ -637,7 +637,8 @@ export class UserService {
   }
 
   /** `operatorNamed` is for the accounts the installation's own settings name (the first admin and the bot). */
-  public async createUser(input: { username: string; email: string; password: string; role: string; actorUserId: string | null; isBot?: boolean; botDescription?: string; operatorNamed?: boolean }, initialId?: string): Promise<UserRecord> {
+  public async createUser(input: { username: string; email: string; password: string; role: string; actorUserId: string | null; isBot?: boolean;
+    botDescription?: string; operatorNamed?: boolean; oathweaveIdentityKey?: string }, initialId?: string): Promise<UserRecord> {
     if (input.operatorNamed !== true) assertUsernameAllowed(input.username, this.env, input.isBot === true ? 'bot' : 'person');
     const normalizedUsername = input.username.toLowerCase();
     const normalizedEmail = input.email.toLowerCase();
@@ -661,7 +662,8 @@ export class UserService {
       lastPictureUpdate: 0,
       isBot: input.isBot ?? false,
       botDescription: input.botDescription ?? '',
-      disabledAt: 0
+      disabledAt: 0,
+      ...(input.oathweaveIdentityKey === undefined ? {} : { oathweaveIdentityKey: input.oathweaveIdentityKey })
     };
     await this.store.write((state) => {
       // Re-check uniqueness inside the serialized write so two concurrent
@@ -807,7 +809,8 @@ export class SessionService {
     private readonly store: StateStore,
     private readonly env: AppEnv,
     private readonly auditLog: AuditLogService,
-    private readonly hub?: WebSocketHub
+    private readonly hub?: WebSocketHub,
+    private readonly users?: UserService
   ) { this.identity=createChatIdentity(env); }
 
   public async createSession(user: UserRecord, deviceId = '', boundIdentity?:{context:string;expiresAt:number}): Promise<LoginResult> {
@@ -840,7 +843,7 @@ export class SessionService {
 
   public authenticateToken(token: string): AuthContext | null {
     const auth=this.resolveToken(token);
-    if(auth?.sessionId && this.requiresOnlineValidation(auth.sessionId)) return null;
+    if (auth?.sessionId && (chatAgentServer(this.env.OATHWEAVE_AUDIENCE) || this.requiresOnlineValidation(auth.sessionId))) return null;
     return auth;
   }
 
@@ -852,8 +855,21 @@ export class SessionService {
     if(!this.identity)throw unauthorized();
     let identity;
     try {identity=await this.identity.authenticate(token);} catch {throw unauthorized();}
-    const user=this.store.read(state=>state.users.find(candidate=>candidate.id===identity.localUserId && candidate.disabledAt===0 && candidate.deleteAt===0 && !candidate.isBot));
-    if(!user)throw unauthorized();
+    const readUser = () => this.store.read(state => state.users.find(candidate => candidate.id === identity.localUserId));
+    let user = readUser();
+    if (!user && identity.identityKey && this.users) {
+      const username = 'oathweave-' + identity.localUserId.slice(0, 22);
+      try {
+        user = await this.users.createUser({ username, email: username + '@accounts.invalid', password: createSecretToken(),
+          role: 'system_user', actorUserId: null, operatorNamed: true, oathweaveIdentityKey: identity.identityKey }, identity.localUserId);
+      } catch (error) {
+        // A concurrent exchange may have created the same verified identity during the hash.
+        if (!(error instanceof HttpAppError) || error.statusCode !== 409) throw error;
+        user = readUser();
+      }
+    }
+    if (!user || user.disabledAt !== 0 || user.deleteAt !== 0 || user.isBot ||
+        (identity.identityKey && user.oathweaveIdentityKey !== identity.identityKey)) throw unauthorized();
     return this.createSession(user,'HiveXUI',{context:this.identity.seal(token),expiresAt:identity.expiresAt});
   }
 
@@ -861,11 +877,11 @@ export class SessionService {
     const auth=this.resolveToken(token);
     if(!auth?.sessionId)return auth;
     const context=this.store.read(state=>state.sessions.find(session=>session.id===auth.sessionId)?.oathweaveContext);
-    if(!context)return auth;
+    if (!context) return chatAgentServer(this.env.OATHWEAVE_AUDIENCE) ? null : auth;
     if(!this.identity)return null;
     try {
       const identity=await this.identity.authenticate(this.identity.open(context));
-      if(identity.localUserId!==auth.user.id)return null;
+      if (identity.localUserId !== auth.user.id || (identity.identityKey && auth.user.oathweaveIdentityKey !== identity.identityKey)) return null;
       // Recheck local disable/revocation after the external request.
       return this.resolveToken(token);
     } catch {return null;}
@@ -4214,7 +4230,7 @@ export function createServices(store: StateStore, env: AppEnv): ServiceBundle {
   const teams = new TeamService(store);
   const supervision = new SupervisionService(store, auditLog);
   const channels = new ChannelService(store, hub, supervision);
-  const sessions = new SessionService(store, env, auditLog, hub);
+  const sessions = new SessionService(store, env, auditLog, hub, users);
   const auth = new AuthService(users, sessions, auditLog);
   const invites = new InviteService(store, env, teams, channels, auditLog, hub);
   const posts = new PostService(store, channels, supervision, auditLog, hub);
