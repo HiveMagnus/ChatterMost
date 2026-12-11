@@ -30,4 +30,4 @@ jobs:
       node-version: '26.15.0'
       only-image: ${{ inputs.image }}
       images: >-
-        [{"name":"chattermost","version":"0.13.2","file":"deploy/Dockerfile","target":"runtime","buildMetadata":true},{"name":"chattermost-migrator","version":"0.13.2","file":"deploy/Dockerfile","target":"migrator","buildMetadata":true}]
+        [{"name":"chattermost","version":"0.14.0","file":"deploy/Dockerfile","target":"runtime","buildMetadata":true},{"name":"chattermost-migrator","version":"0.14.0","file":"deploy/Dockerfile","target":"migrator","buildMetadata":true}]

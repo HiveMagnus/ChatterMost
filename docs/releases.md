@@ -17,6 +17,9 @@ Hermes instructions live in the [client guide](clients.md),
 
 ## Unreleased
 
+## Changes in 0.14.0
+
+- A linked Agent server provisions an assigned Ops chat user at sign-in and preserves existing account mappings.
 - Rebuilds the suite container images with Node.js 26.15.0.
 - Adds the suite audit export, `GET /api/v1/audit/export` (HiveAuditRecord v1),
   for Cindertrace's collector: Oathweave service tokens with
@@ -711,8 +714,8 @@ database migration was added. Publication does not alter an installed release.
 
 | Artifact | Meaning |
 | --- | --- |
-| `ghcr.io/cheftaco/chattermost:0.13.2` | Multi-architecture application image |
-| `ghcr.io/cheftaco/chattermost-migrator:0.13.2` | Matching one-off migrator |
+| `ghcr.io/cheftaco/chattermost:0.14.0` | Multi-architecture application image |
+| `ghcr.io/cheftaco/chattermost-migrator:0.14.0` | Matching one-off migrator |
 | `VERSION-amd64`, `VERSION-arm64` image tags | Native build outputs; may exist before all release checks finish |
 | `chattermost-VERSION.tar.gz` | Allowlisted bundle: manager, Compose, manifest, installation README, Apache license and notice |
 | `release.json` | Exact app/migrator/infrastructure digests, source revision, schema/lineage, platforms and permitted upgrade sources |
@@ -819,7 +822,7 @@ A successful push is not installation proof. Dispatch the public verification
 workflow for the exact completed release:
 
 ```bash
-gh workflow run verify-public-release.yml --ref main -f version=0.13.2
+gh workflow run verify-public-release.yml --ref main -f version=0.14.0
 ```
 
 Substitute the newly published version. Check both native fresh-install jobs,
