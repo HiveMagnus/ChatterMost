@@ -17,10 +17,11 @@ so existing installations change nothing. A suite v4 Agent server sets
 form (another product, several audiences, spaces, upper case, a URL) stops the start.
 
 `OATHWEAVE_CHAT_IDENTITIES_JSON` is a private installation-owned array of
-`{issuer, subject, localUserId}` entries. Each identity must have one explicit
-mapping to an existing active, non-bot user. Account roles, memberships, posts and
-ownership remain attached to that local user ID. No username or email matching
-is performed, and identity roles do not confer chat administration.
+`{issuer, subject, localUserId}` entries. Standalone and Suite 3 require an explicit
+mapping to an existing active, non-bot user. On a linked Agent server, a verified
+Ops user whose token names this server can create a local chat account on first
+sign-in. An existing mapping keeps roles, memberships, posts and ownership attached
+to that local ID. Provisioned users start with standard chat permissions.
 
 HiveXUI calls `POST /api/v4/auth/oathweave/session` with the resource bearer and
 an Origin matching `SERVER_URL`. The response sets the native secure HttpOnly

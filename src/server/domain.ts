@@ -25,6 +25,7 @@ export type UserRecord = {
   isBot: boolean;
   botDescription: string;
   disabledAt: number;
+  oathweaveIdentityKey?: string;
 };
 
 export type UserProfileImageRecord = {

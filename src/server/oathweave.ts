@@ -26,6 +26,9 @@ const linksSchema = z
 /** The resource audience when `OATHWEAVE_AUDIENCE` is unset. */
 export const CHAT_AUDIENCE = 'chattermost';
 export const CHAT_SESSION_PERMISSION = 'chattermost:session';
+export function chatAgentServer(audience: string): string | undefined {
+  return audience.startsWith(CHAT_AUDIENCE + '@') ? audience.slice(CHAT_AUDIENCE.length + 1) : undefined;
+}
 /** The permission an Oathweave service token needs to read the suite audit export. */
 export const CHAT_AUDIT_READ_PERMISSION = 'chattermost:audit:read';
 
@@ -98,6 +101,7 @@ export function createChatIdentity(env: AppEnv) {
   if (!env.OATHWEAVE_ISSUER || !env.OATHWEAVE_JWKS_URL || !env.OATHWEAVE_USERINFO_URL)
     throw new Error('Oathweave configuration is incomplete');
   const links = linksSchema.parse(JSON.parse(env.OATHWEAVE_CHAT_IDENTITIES_JSON));
+  const agentServer = chatAgentServer(env.OATHWEAVE_AUDIENCE);
   const seen = new Set<string>();
   for (const link of links) {
     const id = JSON.stringify([link.issuer, link.subject]);
@@ -117,8 +121,13 @@ export function createChatIdentity(env: AppEnv) {
   async function authenticate(token: string) {
     const principal = await verify(token);
     requirePermissions(principal, [CHAT_SESSION_PERMISSION], { wildcards: false });
-    const link = requireIdentityLink(links, principal);
-    return { localUserId: link.localUserId, expiresAt: principal.expiresAt * 1000 };
+    if (agentServer && principal.claims.hive_installation !== agentServer) throw new Error('The token names another Agent server');
+    const expiresAt = principal.expiresAt * 1000;
+    const explicitlyLinked = links.some(link => link.issuer === principal.issuer && link.subject === principal.subject);
+    if (!agentServer || explicitlyLinked)
+      return { localUserId: requireIdentityLink(links, principal).localUserId, expiresAt, identityKey: undefined };
+    const identityKey = createHash('sha256').update(JSON.stringify([principal.issuer, principal.subject])).digest('hex');
+    return { localUserId: identityKey.slice(0, 26), expiresAt, identityKey };
   }
   function seal(token: string): string {
     const nonce = randomBytes(12);
