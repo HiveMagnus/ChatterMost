@@ -64,8 +64,8 @@ provides a copyable installation runbook for coding and Hermes agents.
 
 | Public image | Purpose |
 | --- | --- |
-| [`ghcr.io/cheftaco/chattermost`](https://github.com/users/ChefTaco/packages/container/package/chattermost) | Non-root application |
-| [`ghcr.io/cheftaco/chattermost-migrator`](https://github.com/users/ChefTaco/packages/container/package/chattermost-migrator) | One-off schema validation and migrations |
+| [`ghcr.io/hivemagnus/chattermost`](https://github.com/orgs/HiveMagnus/packages/container/package/chattermost) | Non-root application |
+| [`ghcr.io/hivemagnus/chattermost-migrator`](https://github.com/orgs/HiveMagnus/packages/container/package/chattermost-migrator) | One-off schema validation and migrations |
 
 The bundle pins image digests. Keep one application instance: Redis supplies abuse
 counters; runtime writes and WebSocket delivery remain local to that instance.

@@ -124,14 +124,14 @@ Both public packages support `linux/amd64` and `linux/arm64`:
 
 | Package | Role |
 | --- | --- |
-| [`ghcr.io/cheftaco/chattermost`](https://github.com/users/ChefTaco/packages/container/package/chattermost) | Application, wrapper entrypoint and health/readiness probes |
-| [`ghcr.io/cheftaco/chattermost-migrator`](https://github.com/users/ChefTaco/packages/container/package/chattermost-migrator) | Explicit schema validation and migrations; never the serving image |
+| [`ghcr.io/hivemagnus/chattermost`](https://github.com/orgs/HiveMagnus/packages/container/package/chattermost) | Application, wrapper entrypoint and health/readiness probes |
+| [`ghcr.io/hivemagnus/chattermost-migrator`](https://github.com/orgs/HiveMagnus/packages/container/package/chattermost-migrator) | Explicit schema validation and migrations; never the serving image |
 
 Public pulls need no registry login. The version tags have no leading `v`:
 
 ```bash
-docker pull ghcr.io/cheftaco/chattermost:0.14.0
-docker pull ghcr.io/cheftaco/chattermost-migrator:0.14.0
+docker pull ghcr.io/hivemagnus/chattermost:0.14.0
+docker pull ghcr.io/hivemagnus/chattermost-migrator:0.14.0
 ```
 
 Pulling these tags alone is not an installation. The bundle pins their immutable
