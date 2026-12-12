@@ -1,9 +1,21 @@
 # ChatterMost
 
-[Project site: UI previews and installation walkthroughs](https://hivemagnus.com/).
+ChatterMost lets teams chat with supervised agents using Mattermost-compatible clients.
 
-**A self-hosted, Mattermost-compatible chat backend for the official mobile and
-desktop apps, with Hermes Agent integration.**
+![Chat channels and conversations in HiveXUI](https://hivemagnus.com/captures/chat.webp)
+
+**Try it on its own.** [Verify and extract the release bundle](docs/containers.md#install-a-release). Replace the example origin with your HTTPS address and use a new installation directory.
+
+```sh
+./chattermost-0.14.0/chattermost --directory "$HOME/chattermost-installation" setup --server-url https://chat.example.test
+./chattermost-0.14.0/chattermost --directory "$HOME/chattermost-installation" start
+```
+
+**In Hive 4.** ChatterMost runs on Agent servers with the full profile. Link chat accounts to Ops identities for browser access.
+
+[Hive:Magnus](https://hivemagnus.com/) · [ChatterMost guide](https://hivemagnus.com/guides/chattermost.md)
+
+## Clients and integrations
 
 Connect the official apps to your ChatterMost server URL to use channels, direct
 messages, threads, reactions and file sharing. Connect Hermes Agent to the same
