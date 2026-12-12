@@ -104,6 +104,15 @@ in scope. Keep evidence private under `output/playwright/`.
   declared triggers, preserve exact text in one-to-one bot DMs, auto-mention the
   sole bot elsewhere and require one explicit target when multiple bots are present.
 
+## Stable release policy
+
+- Batch routine fixes into weekly patches and features into monthly minor releases.
+  Skip empty releases. Follow SemVer for breaking changes.
+- Expedite critical security fixes and repairs for broken installation or authentication.
+  Keep all required reviews, tests, signatures and publishing approvals.
+- Merge documentation and housekeeping to `main` without cutting a release.
+- Test exact `main` commits privately without public tags or publication. Never move release tags.
+
 ## Deployment and release
 
 - Keep deployment configuration in the ignored, mode-600 `.env`. Consult
