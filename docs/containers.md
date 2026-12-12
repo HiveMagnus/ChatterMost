@@ -26,16 +26,16 @@ awk -v archive="chattermost-$VERSION.tar.gz" '$2 == archive { print; found=1 } E
 sha256sum --check archive.sha256
 ```
 
-Verify the checksum's `OK` result before extraction. For the release above,
-GitHub still stores the attestations under the owner that signed them:
+Check that the checksum reports `OK` and verify both attestations before
+extraction. These commands match the publisher of 0.14.0.
 
 ```bash
-gh attestation verify "chattermost-$VERSION.tar.gz" --owner ChefTaco --signer-workflow ChefTaco/ChatterMost/.github/workflows/release.yml --source-ref "refs/tags/v$VERSION"
-gh attestation verify SHA256SUMS --owner ChefTaco --signer-workflow ChefTaco/ChatterMost/.github/workflows/release.yml --source-ref "refs/tags/v$VERSION"
+gh attestation verify "chattermost-$VERSION.tar.gz" --repo HiveMagnus/ChatterMost --signer-workflow HiveMagnus/ChatterMost/.github/workflows/release.yml --source-ref "refs/tags/v$VERSION"
+gh attestation verify SHA256SUMS --repo HiveMagnus/ChatterMost --signer-workflow HiveMagnus/ChatterMost/.github/workflows/release.yml --source-ref "refs/tags/v$VERSION"
 ```
 
-For releases signed after the transfer, use `--repo HiveMagnus/ChatterMost` and
-`--signer-workflow HiveMagnus/ChatterMost/.github/workflows/release.yml`. The
+Older releases signed before the transfer retain the original publisher.
+Use the release's recorded owner and signer workflow when verifying those artifacts. The
 [GitHub CLI reference](https://cli.github.com/manual/gh_attestation_verify)
 describes these publisher checks. Anonymous GHCR image pulls are separate.
 The manager checks GitHub's archive asset digest again when downloading releases.

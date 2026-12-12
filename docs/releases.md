@@ -717,8 +717,8 @@ database migration was added. Publication does not alter an installed release.
 
 | Artifact | Meaning |
 | --- | --- |
-| `ghcr.io/cheftaco/chattermost:0.14.0` | Multi-architecture application image |
-| `ghcr.io/cheftaco/chattermost-migrator:0.14.0` | Matching one-off migrator |
+| `ghcr.io/hivemagnus/chattermost:0.14.0` | Multi-architecture application image |
+| `ghcr.io/hivemagnus/chattermost-migrator:0.14.0` | Matching one-off migrator |
 | `VERSION-amd64`, `VERSION-arm64` image tags | Native build outputs; may exist before all release checks finish |
 | `chattermost-VERSION.tar.gz` | Allowlisted bundle: manager, Compose, manifest, installation README, Apache license and notice |
 | `release.json` | Exact app/migrator/infrastructure digests, source revision, schema/lineage, platforms and permitted upgrade sources |
