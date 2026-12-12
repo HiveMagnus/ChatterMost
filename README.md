@@ -135,6 +135,11 @@ Compose uses its installed manager. Keep credentials, backups, SSH pins and
 operational evidence outside Git. Read [PRIVACY.md](PRIVACY.md) before contributing;
 report vulnerabilities through [SECURITY.md](SECURITY.md).
 
+## Community
+
+Ask usage questions and share examples in [Hive Discussions](https://github.com/HiveMagnus/Hive/discussions).
+For a reproducible bug, [open an issue in ChatterMost](https://github.com/HiveMagnus/ChatterMost/issues/new/choose).
+
 ## License and compatibility naming
 
 Copyright 2026 ChatterMost contributors. Licensed under the
