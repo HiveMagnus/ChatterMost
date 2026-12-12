@@ -17,6 +17,9 @@ Hermes instructions live in the [client guide](clients.md),
 
 ## Unreleased
 
+- The container guide no longer says background mobile push is not implemented: it is off until
+  `PUSH_NOTIFICATION_SERVER` names a push proxy, as the client guide describes.
+
 ## Changes in 0.14.0
 
 - A linked Agent server provisions an assigned Ops chat user at sign-in and preserves existing account mappings.

@@ -103,7 +103,10 @@ After the backend is healthy behind HTTPS, add its public origin to the official
 apps using the [client guide](https://github.com/HiveMagnus/ChatterMost/blob/main/docs/clients.md).
 Human accounts are created by an administrator or through the browser invite flow.
 Mobile clients use the Mattermost-compatible API; the desktop app loads the
-included ChatterMost web UI. Background mobile push delivery is not implemented.
+included ChatterMost web UI. Background mobile push is off until you set
+`PUSH_NOTIFICATION_SERVER` to a push proxy in `secrets/runtime.env` (keep mode 600) and
+recreate the app as described in [boot ownership and protected configuration](#boot-ownership-and-protected-configuration);
+see [mobile push](https://github.com/HiveMagnus/ChatterMost/blob/main/docs/clients.md#mobile-push).
 
 Fresh setup already generates the seeded `hermes` bot token in protected
 `secrets/runtime.env`. Keep it private and use it as `MATTERMOST_TOKEN` on the
