@@ -785,10 +785,11 @@ ones retroactively. See [GitHub's immutability documentation](https://docs.githu
    browser login and actual WebSocket event delivery on both architectures.
    Source backups use the new manager's CLI; posts and attachments written after
    upgrading must survive compatible rollback and target-backup restoration too.
-5. Inspect infrastructure digests as well as application changes. The current
-   manager refuses Postgres/Redis digest changes during an application upgrade;
-   do not advertise such a release as an ordinary supported app upgrade without
-   a separate reviewed maintenance path. Postgres major upgrades are explicit.
+5. Inspect infrastructure digests as well as application changes. The 0.14.3
+   manager recognizes exactly the historical and patched support image pairs.
+   Review the running digests after upgrade, rollback and restore. Test each
+   future change against retained volumes and refuse unknown pairs. PostgreSQL
+   major upgrades require a separate migration plan.
 6. Check `.dockerignore`, explicit Dockerfile inputs, native Prisma generation,
    non-root UID/volume ownership, graceful shutdown, notices and image metadata.
    `python3 tests/container/context.py` exports the actual Docker context to check

@@ -238,10 +238,15 @@ It records the previous application version and recovery state privately. Secret
 and persistent volumes retain their installation identity.
 
 Use the manager for this sequence. Editing image variables, pulling images and
-running `docker compose up -d` alone bypasses release/path/recovery checks. An
-upgrade refuses changed Postgres/Redis image digests or a Postgres major change;
-those require separate reviewed infrastructure maintenance. Changing the origin,
-rotating credentials and moving installations are separate operations too.
+running `docker compose up -d` alone bypasses release/path/recovery checks. The
+0.14.3 manager accepts the reviewed PostgreSQL 16 and Redis 7.4 image pair
+from the four supported releases. During the maintenance window it pre-pulls
+the replacements, stops the writer, verifies the backup, then starts the
+patched services on the existing database volume. Allow time for the database
+restart. Redis counters are temporary and reset at restart. Application rollback
+retains the security builds. Use the current manager for recovery.
+Other image changes and PostgreSQL major upgrades still require separate review.
+Changing the origin, rotating credentials and moving installations are separate operations.
 
 ## Failure recovery and rollback
 
