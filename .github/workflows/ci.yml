@@ -25,7 +25,7 @@ jobs:
       CHATTERMOST_POSTGRES_TEST_URL: postgresql://chattermost_ci:ci-postgres-password@localhost:55432/chattermost?schema=public
     services:
       postgres:
-        image: postgres:16
+        image: mirror.gcr.io/library/postgres:16@sha256:a58e0deb74f7f4e9241cabc21dc18b9ba9d1e6d311fe099edbfd52fc8692c811
         env:
           POSTGRES_USER: chattermost_ci
           POSTGRES_PASSWORD: ci-postgres-password
