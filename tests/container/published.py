@@ -50,7 +50,7 @@ with tarfile.open(archive) as tar:
     tar.extractall(work, filter='data')
 package = work / prefix
 try:
-    subprocess.run([str(package / 'chattermost'), '--directory', str(root), 'setup', '--server-url', f'http://127.0.0.1:{args.port}', '--port', str(args.port)], check=True)
+    subprocess.run([*github_api.manager_command(package / 'chattermost'), '--directory', str(root), 'setup', '--server-url', f'http://127.0.0.1:{args.port}', '--port', str(args.port)], check=True)
     root_created = True
     historical_origin = 'https://github.com/ChefTaco/ChatterMost' in (
         str(release.get('html_url', '')) or ''
@@ -64,11 +64,11 @@ try:
         # (fixed in 0.12.2). Verify the setup copy against the published release first, as the
         # fixed manager's first start does.
         runpy.run_path(str(root / 'chattermost'), run_name='test_manager')['fetch_release'](root, args.version)
-    subprocess.run([str(root / 'chattermost'), '--directory', str(root), 'start'], check=True)
+    subprocess.run([*github_api.manager_command(root / 'chattermost'), '--directory', str(root), 'start'], check=True)
     subprocess.run(['python3', 'tests/container/smoke.py', str(root), 'seed'], check=True)
     manager = runpy.run_path(str(root / 'chattermost'), run_name='test_manager')
     manager['compose'](root, 'stop', 'app')
-    subprocess.run([str(root / 'chattermost'), '--directory', str(root), 'start'], check=True)
+    subprocess.run([*github_api.manager_command(root / 'chattermost'), '--directory', str(root), 'start'], check=True)
     subprocess.run(['python3', 'tests/container/smoke.py', str(root), 'verify'], check=True)
     evidence = {'version': args.version, 'architecture': os.uname().machine, 'anonymous_pull': True, 'fresh_install': True, 'restart_persistence': True, 'synthetic_http_files_bot_websocket': True, 'release_asset_digest': digest, 'canonical_download_bootstrap': historical_origin, 'images': json.loads((package / 'release.json').read_text())}
     (work / 'public-verification.json').write_text(json.dumps(evidence, indent=2) + '\n')
