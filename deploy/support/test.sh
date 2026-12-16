@@ -60,6 +60,21 @@ if [[ $service == postgres ]]; then
   docker run --rm --network none --entrypoint sh "$candidate" -ec '
     test "$PGDATA" = /var/lib/postgresql/data
     test ! -e /usr/local/bin/gosu
+    zstd --version | grep -F "v1.6.0,"
+    # Independent APK signature verification of zstd and zstd-libs 1.6.0-r1
+    # established these hashes for the CLI and its linked shared library.
+    case "$(apk --print-arch)" in
+      x86_64)
+        cli=238bb42a46b340c553673a970f1367b17760c5d667d40883b0ae42d2a90b6bc3
+        lib=135c24ba26466706c908dee83426c55a9b914563b10fb3bc82af61293ab6fc08 ;;
+      aarch64)
+        cli=ea3cd9ed9cae95da7d575d4be26839f89bbbd2fdb14ab444893434c58d68a6e6
+        lib=bf176fb155c9a42014eccf57de882b1edb371d13ba2dc71b3a6cf46a9d2e87ec ;;
+      *) exit 1 ;;
+    esac
+    echo "$cli  /usr/bin/zstd" | sha256sum -c -
+    echo "$lib  /usr/lib/libzstd.so.1.6.0" | sha256sum -c -
+    test "$(readlink -f /usr/lib/libzstd.so.1)" = /usr/lib/libzstd.so.1.6.0
     test "$(postgres --version)" = "postgres (PostgreSQL) 16.16"
     test "$(/sbin/su-exec postgres id -u)" = 70'
   for first in "$candidate" "$previous"; do
