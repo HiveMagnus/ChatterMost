@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import tarfile
 import unittest
+import urllib.error
 from unittest.mock import patch
 
 
@@ -108,6 +109,40 @@ class ManagerTests(unittest.TestCase):
                 else:
                     self.assertEqual(self.module['metadata'](path), candidate)
 
+    def test_support_rebuild_is_an_exact_pair_and_survives_app_rollback(self):
+        module = self.module
+        current = module['metadata'](self.package)
+        for ref, name in zip(module['SUPPORT'], ['postgres', 'redis']):
+            self.assertRegex(ref, r'^ghcr\.io/hivemagnus/chattermost-' + name + r'@sha256:[a-f0-9]{64}$')
+        pg, redis = module['LEGACY_SUPPORT']
+        legacy = dict(current, version='0.14.2', postgres_image=pg, redis_image=redis)
+        self.assertEqual(module['support_images'](legacy), module['support_images'](current))
+        for invalid in [dict(current, postgres_image=pg, redis_image=redis),
+                        dict(legacy, postgres_major=17), dict(legacy, postgres_image='postgres:16'),
+                        dict(legacy, redis_image=current['redis_image']),
+                        dict(current, redis_image=redis), dict(current, postgres_image=pg)]:
+            with self.assertRaises(RuntimeError):
+                module['support_images'](invalid)
+        root = self.install('support-rollback')
+        cached = root / 'legacy-test'
+        cached.mkdir()
+        (cached / 'release.json').write_text(json.dumps(legacy))
+        shutil.copyfile(self.package / 'compose.yaml', cached / 'compose.yaml')
+        module['activate_files'](root, cached)
+        config = (root / 'compose.env').read_text()
+        for image in module['SUPPORT']:
+            self.assertIn(image, config)
+        self.assertNotIn(pg, config)
+        self.assertNotIn(redis, config)
+
+    def test_running_database_must_match_selected_digest(self):
+        root = self.install('support-mismatch')
+        start = self.module['start_support']
+        with patch.dict(start.__globals__, {'compose': lambda *args, **kwargs: b'a' * 64}), \
+                patch.object(subprocess, 'check_output', return_value=b'postgres:16'):
+            with self.assertRaisesRegex(RuntimeError, 'Running support image'):
+                start(root)
+
     def test_start_after_rollback_validates_the_newer_lineage_instead_of_the_old_migrator(self):
         root = self.install('start-after-rollback')
         namespace = self.module['start'].__globals__
@@ -183,6 +218,23 @@ class ManagerTests(unittest.TestCase):
                     self.module['start'](root)
         finally:
             namespace.update(saved)
+
+    @patch('time.sleep')
+    def test_download_retry_budget_and_permanent_failure(self, wait):
+        read = self.module['read_release_bytes']
+        url = 'https://example.test/file'
+        timeout = urllib.error.HTTPError(url, 504, 'Gateway timeout', {}, None)
+        with patch('urllib.request.urlopen', side_effect=[timeout, TimeoutError(), io.BytesIO(b'ok')]):
+            self.assertEqual(read(url, 10), b'ok')
+        self.assertEqual(wait.call_count, 2)
+        with patch('urllib.request.urlopen', side_effect=TimeoutError()) as opened:
+            with self.assertRaises(TimeoutError):
+                read(url, 10)
+            self.assertEqual(opened.call_count, 3)
+        with patch('urllib.request.urlopen', side_effect=urllib.error.HTTPError(url, 404, 'Missing', {}, None)) as opened:
+            with self.assertRaises(urllib.error.HTTPError):
+                read(url, 10)
+            self.assertEqual(opened.call_count, 1)
 
     def test_release_hash_and_cached_bytes_are_both_checked(self):
         root = self.install('integrity')

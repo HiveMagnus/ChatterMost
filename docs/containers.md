@@ -11,13 +11,13 @@ is process-local. Redis is optional and provides distributed abuse counters only
 ## Install a release
 
 The current published lifecycle release is
-[0.14.2](https://github.com/HiveMagnus/ChatterMost/releases/tag/v0.14.2). Choose the exact
+[0.14.3](https://github.com/HiveMagnus/ChatterMost/releases/tag/v0.14.3). Choose the exact
 version you intend to install. In a fresh directory **outside a Git worktree**,
 download the bundle and checksum manifest from the same release:
 
 ```bash
 set -eu
-VERSION=0.14.2
+VERSION=0.14.3
 mkdir "chattermost-download-$VERSION"
 cd "chattermost-download-$VERSION"
 curl --fail --location --remote-name "https://github.com/HiveMagnus/ChatterMost/releases/download/v$VERSION/chattermost-$VERSION.tar.gz"
@@ -27,7 +27,7 @@ sha256sum --check archive.sha256
 ```
 
 Check that the checksum reports `OK` and verify both attestations before
-extraction. These commands match the publisher of 0.14.2.
+extraction. These commands match the publisher of 0.14.3.
 
 ```bash
 gh attestation verify "chattermost-$VERSION.tar.gz" --repo HiveMagnus/ChatterMost --signer-workflow HiveMagnus/ChatterMost/.github/workflows/release.yml --source-ref "refs/tags/v$VERSION"
@@ -130,8 +130,8 @@ Both public packages support `linux/amd64` and `linux/arm64`:
 Public pulls need no registry login. The version tags have no leading `v`:
 
 ```bash
-docker pull ghcr.io/hivemagnus/chattermost:0.14.2
-docker pull ghcr.io/hivemagnus/chattermost-migrator:0.14.2
+docker pull ghcr.io/hivemagnus/chattermost:0.14.3
+docker pull ghcr.io/hivemagnus/chattermost-migrator:0.14.3
 ```
 
 Pulling these tags alone is not an installation. The bundle pins their immutable
@@ -210,7 +210,7 @@ state, private history, logs or screenshots enter release bundles or build input
 Follow the complete
 [upgrade and recovery procedure](https://github.com/HiveMagnus/ChatterMost/blob/main/docs/upgrading.md)
 for supported source versions, prechecks, failure decisions and point-in-time
-restoration semantics. The reviewed upgrades into 0.14.2 are from 0.14.0, 0.13.2, 0.13.0 and the 0.9.0 stepping stone; installations on 0.11.0 upgrade to 0.12.3 first, installations on 0.10.0 upgrade to 0.12.2 first, installations on 0.8.0 upgrade to 0.9.0 first, and installations on 0.3.2 to 0.7.2 upgrade to 0.8.0 and then 0.9.0.
+restoration semantics. The reviewed upgrades into 0.14.3 are from 0.14.2, 0.14.0, 0.13.2 and the 0.9.0 stepping stone; installations on 0.11.0 upgrade to 0.12.3 first, installations on 0.10.0 upgrade to 0.12.2 first, installations on 0.8.0 upgrade to 0.9.0 first, and installations on 0.3.2 to 0.7.2 upgrade to 0.8.0 and then 0.9.0.
 Native imports follow a separate
 [migration procedure](https://github.com/HiveMagnus/ChatterMost/blob/main/docs/container-migration.md).
 
@@ -219,11 +219,11 @@ interface provides `start`, `status`, `upgrade VERSION`, `backup`,
 `restore BACKUP_DIRECTORY --confirm-database-replacement`, `rollback`, and
 `recover`. Setup remains a one-time operation; it refuses existing directories.
 
-For an upgrade from the published 0.14.0, 0.13.2, 0.13.0 or 0.9.0 release, download and verify the
-0.14.2 bundle as above, then run its manager against the existing installation:
+For an upgrade from the published 0.14.2, 0.14.0, 0.13.2 or 0.9.0 release, download and verify the
+0.14.3 bundle as above, then run its manager against the existing installation:
 
 ```bash
-./chattermost-0.14.2/chattermost --directory /srv/chattermost upgrade 0.14.2
+./chattermost-0.14.3/chattermost --directory /srv/chattermost upgrade 0.14.3
 ```
 
 **When upgrading to 0.13.0, check System → File upload first.** The switch is enforced from this
@@ -231,7 +231,7 @@ release: if it was ever turned off, uploads kept working until now and stop at t
 Sign-in limits count failed sign-ins only and keep their setting names and defaults, channel
 names must be unique within a team, a bot token is bound to a bot account only, and supervision
 screens more when pre- or post-moderation is on. No migration and no new setting; `rollback` to
-0.14.0, 0.13.2, 0.13.0 or 0.9.0 stays compatible. Read the
+0.14.2, 0.14.0, 0.13.2 or 0.9.0 stays compatible. Read the
 [0.13.0 upgrade notes](https://github.com/HiveMagnus/ChatterMost/blob/main/docs/releases.md#upgrade-notes-for-0130).
 
 **When upgrading from 0.11.0, 0.10.0 or 0.9.0 to 0.12.0 or later, check free disk.** At its first start 0.12.0 or later copies the
@@ -261,13 +261,13 @@ removes the whole thread, including other people's replies. Read the
 [0.10.0 upgrade notes](https://github.com/HiveMagnus/ChatterMost/blob/main/docs/releases.md#upgrade-notes-for-0100).
 
 An installation on 0.8.0 first upgrades to the 0.9.0 stepping stone with the
-verified 0.9.0 bundle and manager, then to 0.14.2.
+verified 0.9.0 bundle and manager, then to 0.14.3.
 
 An installation on 0.10.0 first upgrades to 0.12.2 with the verified 0.12.2 bundle and
-manager, then to 0.13.2 and 0.14.2.
+manager, then to 0.13.2 and 0.14.3.
 
 An installation on 0.11.0 first upgrades to 0.12.3 with the verified 0.12.3 bundle and
-manager, then to 0.13.2 and 0.14.2.
+manager, then to 0.13.2 and 0.14.3.
 
 **When upgrading to the 0.9.0 stepping stone:** about a minute after startup, the first sweep
 permanently removes attachment files of posts deleted earlier and uploads older
@@ -278,7 +278,7 @@ too: post `order` is newest first, the container health check is now readiness,
 and the import helper no longer takes `--token`.
 
 An installation on 0.3.2 to 0.7.2 first upgrades to 0.8.0 with the verified 0.8.0
-bundle and manager, then to 0.9.0, then to 0.14.2.
+bundle and manager, then to 0.9.0, then to 0.14.3.
 
 **When upgrading to the 0.8.0 stepping stone:** 0.8.0 enforces channel retention limits, including
 values saved through the channel Policy form by earlier releases that were never
@@ -289,19 +289,26 @@ files in those channels. List and clear unwanted limits first, as described in t
 After successful activation the new manager is installed in the installation
 root. Run `upgrade` from the directory containing the extracted bundle in that
 example. Keep the new manager when rolling the application back to 0.3.2 or 0.3.3.
-Release policy permits 0.9.0, 0.13.0, 0.13.2 and 0.14.0 to upgrade directly to 0.14.2. Installations on 0.12.0 can go through 0.12.2. Use 0.13.2 to bridge 0.12.2 or 0.12.3 to 0.14.2. Installations on 0.11.0 must
+Release policy permits 0.9.0, 0.13.2, 0.14.0 and 0.14.2 to upgrade directly to 0.14.3. Installations on 0.12.0 can go through 0.12.2. Use 0.13.2 to bridge 0.12.2, 0.12.3 or 0.13.0 to 0.14.3. Installations on 0.11.0 must
 first upgrade to 0.12.3, installations on 0.10.0 must
 first upgrade to 0.12.2, installations on 0.8.0 must
 first upgrade to 0.9.0, installations on 0.3.2 to 0.7.2 to 0.8.0 and then 0.9.0,
 and older 0.2.3 installations must first use the historical 0.3.2 release; a
 direct 0.11.0 → 0.13.0, 0.10.0 → 0.13.0, 0.8.0 → 0.13.0, 0.7.2 → 0.13.0 or 0.2.3 → 0.13.0 upgrade is unsupported. Unsupported paths, mutable version names,
 changed published versions, unexpected archive members, altered cached files,
-image/manifest schema mismatches and infrastructure image changes fail closed.
+image/manifest schema mismatches and unreviewed infrastructure image changes fail closed.
 Downloads verify GitHub's SHA-256 asset digest over HTTPS and retain the digest
 and per-file hashes privately. Archive publisher attestations can additionally
 be verified with `gh attestation verify`. No unattended updater or `latest` tag is
-used. Postgres major upgrades and infrastructure image changes are separate
-maintenance operations.
+used. PostgreSQL major upgrades remain a separate maintenance operation.
+
+The 0.14.3 manager replaces the historical PostgreSQL 16 and Redis 7.4 image
+pair with reviewed security builds. It pulls PostgreSQL and any enabled Redis
+image before stopping the writer and verifies the selected digests after
+startup. PostgreSQL keeps its data volume. Redis uses temporary storage and
+loses its in-memory counters on restart. Application rollback keeps the
+patched services. Use the current manager for recovery and subsequent starts.
+Older tools cannot validate these new release manifests.
 
 An upgrade pulls the selected images before downtime, stops and drains the only
 writer, validates the actual schema, and takes a database/file backup while a
@@ -368,7 +375,7 @@ use the installed manager for startup/readiness and drain the app before stoppin
 Postgres. A deliberately stopped app needs an explicit `start` to resume.
 
 There is no `stop`, `restart`, `configure` or secret-rotation manager subcommand in
-0.14.2. `start` on an already-running container verifies it; it does not force an app
+0.14.3. `start` on an already-running container verifies it; it does not force an app
 recreation. Apply protected configuration changes through a planned operator
 restart/recreation, retaining project identity and the pinned images. Database
 password, signing-key and token-key rotation require coordinated procedures;

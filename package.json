@@ -1,6 +1,6 @@
 {
   "name": "chattermost",
-  "version": "0.14.2",
+  "version": "0.14.3",
   "private": true,
   "type": "module",
   "description": "Mattermost-compatible supervised chat facade for Hermes Agent and web users.",
@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "@hivemagnus/hive-common": "^0.13.0",
-    "@hono/node-server": "^2.1.8",
+    "@hono/node-server": "^2.1.13",
     "@prisma/client": "^6.11.1",
     "bcryptjs": "^3.0.2",
     "cookie": "^1.0.2",

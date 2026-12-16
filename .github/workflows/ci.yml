@@ -63,3 +63,34 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+
+  native-prisma:
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: {node-version: 24.22.3, cache: npm}
+      - run: npm ci
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+      - name: Exercise both final images without publishing
+        run: |
+          version=$(node -p "require('./package.json').version")
+          for target in runtime migrator; do
+            image=chattermost-local:release
+            if [[ "$target" == migrator ]]; then image=chattermost-migrator-local:release; fi
+            docker buildx build --load -f deploy/Dockerfile --target "$target" --tag "$image" \
+              --build-arg VERSION="$version" --build-arg REVISION="$GITHUB_SHA" .
+          done
+          python3 tests/container/native.py "$version"

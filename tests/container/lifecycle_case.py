@@ -99,8 +99,16 @@ try:
         destination = root / 'releases' / version
         shutil.copytree(candidate, destination)
         module['private_write'](destination / '.verified.json', {'asset_digest': 'sha256:' + 'f' * 64, 'files': module['hashes'](destination)})
+    def verify_support():
+        for service, image in zip(('postgres', 'redis'), module['SUPPORT']):
+            if service == 'redis' and not json.loads((root / 'installation.json').read_text())['redis']:
+                continue
+            container = actual_compose(root, 'ps', '-q', service, capture=True).decode().strip()
+            assert subprocess.check_output(['docker', 'inspect', '--format', '{{.Config.Image}}', container]).decode().strip() == image
+
     # Real application activation, not a mocked migration or datastore.
     module['switch_release'](root, version)
+    verify_support()
     smoke()
     assert module['read_state'](root)['current'] == version
     assert module['read_state'](root)['previous'] == baseline
@@ -111,6 +119,7 @@ try:
     backup = module['snapshot'](root)
     assert module['verify_backup'](root, backup)[0]['recoverable']
     module['switch_release'](root, baseline, rollback=True)
+    verify_support()
     assert module['read_state'](root)['current'] == baseline
     smoke()
     # A stopped application starts again on the rolled-back release, although its own migrator
@@ -120,6 +129,7 @@ try:
     assert module['read_state'](root)['current'] == baseline
     smoke()
     module['switch_release'](root, version)
+    verify_support()
     smoke()
     # Prove point-in-time recovery: remove a retained post through the API and
     # physically erase the disposable files before restoring the saved backup.
@@ -249,6 +259,7 @@ try:
     assert module['read_state'](root)['current'] == baseline
     smoke()
     module['switch_release'](root, version)
+    verify_support()
     smoke()
     if not app_digest:
         # Exercise every distributed CLI entry point with real public artifacts.

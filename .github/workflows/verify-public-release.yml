@@ -87,6 +87,8 @@ jobs:
         with:
           name: public-release-plan
           path: /tmp/public-plan
+      - name: Use a public registry mirror for legacy installation fixtures
+        run: bash .github/scripts/fixture-mirror.sh
       - name: Real anonymous published CLI lifecycle for one declared source
         env:
           PLAN_SHA256: ${{ needs.plan.outputs.sha256 }}
