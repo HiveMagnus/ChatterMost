@@ -10,6 +10,29 @@ import sys
 import tempfile
 
 subprocess.run(['python3', 'tests/container/context.py'], check=True)
+# Inspect the final layers after pruning. Every loadable copy must match
+# the verified digest for its architecture, including the CLI cache.
+for image, expected in [
+    (os.environ.get('CHATTERMOST_TEST_IMAGE', 'chattermost-local:release'), '1,0'),
+    (os.environ.get('CHATTERMOST_TEST_MIGRATOR', 'chattermost-migrator-local:release'), '3,1'),
+]:
+    subprocess.run(['docker', 'run', '--rm', '--network', 'none', '--read-only',
+                    '--entrypoint', 'node', image, '-e', r"""
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const hashes = require('./prisma-engines.json').sha256;
+const counts = [0, 0];
+for (const file of fs.readdirSync('node_modules', {recursive: true})) {
+  const name = require('node:path').basename(file);
+  const index = /^libquery_engine.*[.]so[.]node$/.test(name) ? 0 : /^schema-engine-/.test(name) ? 1 : -1;
+  if (index < 0) continue;
+  const digest = require('node:crypto').createHash('sha256').update(fs.readFileSync('node_modules/' + file)).digest('hex');
+  assert.equal(digest, hashes[index === 0 ? 'libquery_engine.so.node' : 'schema-engine']);
+  counts[index]++;
+}
+assert.equal(counts.join(','), process.argv[1]);
+""", expected], check=True)
+
 version = sys.argv[1]
 work = Path(tempfile.mkdtemp(prefix='chattermost-native-'))
 root = work / 'installation'

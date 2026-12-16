@@ -16,10 +16,46 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 
 REPOSITORY = 'HiveMagnus/ChatterMost'
 VERSION = re.compile(r'^0\.(?:[2-9]|[1-9][0-9]+)\.[0-9]+$')
+
+
+# The four supported historical bundles use the same two immutable images.
+# The current manager keeps the security rebuilds even on application rollback.
+LEGACY_SUPPORT = (
+    'postgres:16-alpine@sha256:0cefaabd882e42bcb2a2f3dc56d3ce4770560ba62fd7f197f1a2e008fd5731ab',
+    'redis:7.4-alpine@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f',
+)
+SUPPORT = (
+    'ghcr.io/hivemagnus/chattermost-postgres@sha256:4b62782be9f6eb7b5bf69e47902a5adb29b47df4de1498122024cafbe7f07e93',
+    'ghcr.io/hivemagnus/chattermost-redis@sha256:aefa48a1792f20ad73326b91bc63f8a2ce9251e216054de0db9b2da0d84fbd46',
+)
+
+
+def support_images(data):
+    pair = (data.get('postgres_image'), data.get('redis_image'))
+    if data.get('postgres_major') != 16 or pair not in (LEGACY_SUPPORT, SUPPORT):
+        raise RuntimeError('Unreviewed database or Redis image pair')
+    if pair == LEGACY_SUPPORT and tuple(map(int, data['version'].split('.'))) >= (0, 14, 3):
+        raise RuntimeError('Current release cannot select legacy support images')
+    return SUPPORT
+
+
+def start_support(root):
+    services = ['postgres']
+    if json.loads((root / 'installation.json').read_text())['redis']:
+        services.append('redis')
+    compose(root, 'up', '-d', '--no-deps', '--wait', '--wait-timeout', '120', *services)
+    for service, expected in zip(services, SUPPORT):
+        container = compose(root, 'ps', '-q', service, capture=True).decode().strip()
+        if not re.fullmatch('[a-f0-9]{12,64}', container):
+            raise RuntimeError('Missing or ambiguous support container')
+        actual = subprocess.check_output(['docker', 'inspect', '--format', '{{.Config.Image}}', container])
+        if actual.decode().strip() != expected:
+            raise RuntimeError('Running support image differs from reviewed digest')
 
 
 def sync_directory(directory):
@@ -91,10 +127,7 @@ def metadata(directory):
         raise RuntimeError('Release requires a full source revision')
     if data.get('instances') != 1 or set(data.get('platforms', [])) != {'linux/amd64', 'linux/arm64'}:
         raise RuntimeError('Unsupported instance or architecture contract')
-    if data.get('postgres_major') != 16 or not re.fullmatch(r'postgres:16-alpine@sha256:[a-f0-9]{64}', data.get('postgres_image', '')):
-        raise RuntimeError('Unsupported or mutable database image')
-    if not re.fullmatch(r'redis:7\.4-alpine@sha256:[a-f0-9]{64}', data.get('redis_image', '')):
-        raise RuntimeError('Unsupported or mutable Redis image')
+    support_images(data)
     if data.get('lifecycle_format', 1) not in (1, 2):
         raise RuntimeError('This release requires a newer installation manager')
     policy = data.get('schema', {})
@@ -113,13 +146,15 @@ def metadata(directory):
     return data
 
 
-def activate_files(root, release):
+def activate_files(root, release, *, support=SUPPORT):
     config = json.loads((root / 'installation.json').read_text())
     data = metadata(release)
+    if support not in (LEGACY_SUPPORT, SUPPORT):
+        raise RuntimeError('Unreviewed support recovery images')
     private_write(root / 'compose.yaml', (release / 'compose.yaml').read_text())
     values = {
         'APP_IMAGE': data['app_image'], 'MIGRATOR_IMAGE': data['migrator_image'],
-        'POSTGRES_IMAGE': data['postgres_image'], 'REDIS_IMAGE': data['redis_image'],
+        'POSTGRES_IMAGE': support[0], 'REDIS_IMAGE': support[1],
         'APP_UID': config['uid'], 'APP_GID': config['gid'], 'HTTP_PORT': config['port'],
         'BIND_ADDRESS': config['bind'], 'ENABLE_REDIS': str(config['redis']).lower()
     }
@@ -258,13 +293,32 @@ def current_release(root, version):
     return fetch_release(root, version)
 
 
+def read_release_bytes(request, timeout):
+    # Only retry the idempotent downloads. Integrity errors, permanent HTTP
+    # errors and failures after the writer has stopped must never be replayed.
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                data = response.read(8 * 1024 * 1024 + 1)
+                if len(data) > 8 * 1024 * 1024:
+                    raise RuntimeError('Release download exceeds size limit')
+                return data
+        except urllib.error.HTTPError as error:
+            error.close()
+            if error.code not in (502, 503, 504) or attempt == 2:
+                raise
+        except (TimeoutError, ConnectionResetError):
+            if attempt == 2:
+                raise
+        time.sleep(2 ** attempt)
+
+
 def fetch_release(root, version):
     if not VERSION.fullmatch(version):
         raise RuntimeError('An explicit supported release version is required; latest is forbidden')
     api = f'https://api.github.com/repos/{REPOSITORY}/releases/tags/v{version}'
     request = urllib.request.Request(api, headers={'User-Agent': 'ChatterMost-installation-manager', 'Accept': 'application/vnd.github+json'})
-    with urllib.request.urlopen(request, timeout=30) as response:
-        release = json.load(response)
+    release = json.loads(read_release_bytes(request, 30))
     if release.get('draft') or release.get('prerelease') or release.get('tag_name') != f'v{version}':
         raise RuntimeError('Only explicit stable releases are supported')
     asset = next((a for a in release['assets'] if a['name'] == f'chattermost-{version}.tar.gz'), None)
@@ -274,9 +328,8 @@ def fetch_release(root, version):
         raise RuntimeError('GitHub did not provide an asset integrity digest')
     if not asset['browser_download_url'].startswith(f'https://github.com/{REPOSITORY}/releases/download/v{version}/'):
         raise RuntimeError('Unexpected release asset origin')
-    with urllib.request.urlopen(asset['browser_download_url'], timeout=60) as response:
-        data = response.read(8 * 1024 * 1024 + 1)
-    if len(data) > 8 * 1024 * 1024 or 'sha256:' + hashlib.sha256(data).hexdigest() != asset['digest']:
+    data = read_release_bytes(asset['browser_download_url'], 60)
+    if 'sha256:' + hashlib.sha256(data).hexdigest() != asset['digest']:
         raise RuntimeError('Release archive integrity mismatch')
     stage = root / 'releases' / ('.download-' + secrets.token_hex(8))
     stage.mkdir(mode=0o700)
@@ -490,6 +543,13 @@ def recover(root):
     if pending['kind'] == 'restore':
         raise RuntimeError('Interrupted database restore requires an explicit restore from a verified backup; application remains stopped')
     compose(root, 'stop', 'app')
+    if pending.get('phase') not in ('prepared', 'backed_up', 'migrated'):
+        raise RuntimeError('Unrecognized image transition phase')
+    if pending['phase'] in ('backed_up', 'migrated'):
+        previous = pending['old_state']['current']
+        cached_release(root, previous)
+        activate_files(root, root / 'releases' / previous)
+        start_support(root)
     observed = database_state(root)
     private_write(root / 'migration-evidence.json', observed)
     old_state = pending['old_state']
@@ -506,7 +566,11 @@ def recover(root):
     except Exception:
         private_write(root / 'state.json', {**old_state, 'recovery_required': True})
         raise RuntimeError('Actual schema validation failed; application remains stopped. Inspect private evidence and explicitly restore or repair the database') from None
-    activate_files(root, root / 'releases' / old_state['current'])
+    if pending['phase'] == 'prepared':
+        # A failed backup must not change the database selection. The
+        # stopped release may itself have been rolled back previously.
+        activate_files(root, root / 'releases' / old_state['current'],
+                       support=tuple(pending['previous_support']))
     try:
         ready(root, old)
     except Exception:
@@ -527,8 +591,8 @@ def switch_release(root, version, rollback=False):
     target = fetch_release(root, version)
     if version == state['current']:
         raise RuntimeError('Requested version is already selected')
-    if any(target[k] != current[k] for k in ('postgres_major', 'postgres_image', 'redis_image')):
-        raise RuntimeError('Database/infrastructure image changes require separate explicit maintenance')
+    support_images(current)
+    postgres, redis = support_images(target)
     if rollback:
         if not compatible(target, state['schema']):
             raise RuntimeError('Rollback refused: selected image is incompatible with the current schema generation or lineage. Use an explicit database restore if data rollback is intended')
@@ -548,17 +612,26 @@ def switch_release(root, version, rollback=False):
         journal(root, 'schema_mismatch_refused')
         raise RuntimeError('Application remains stopped: database schema history is unknown or failed. Inspect private migration-evidence.json and explicitly restore or repair') from None
     # Pull before stopping the application, without modifying its Compose selection.
-    for image in (target['app_image'], target['migrator_image']):
+    images = [target['app_image'], target['migrator_image'], postgres]
+    if json.loads((root / 'installation.json').read_text())['redis']:
+        images.append(redis)
+    for image in images:
         result = subprocess.run(['docker', 'pull', image], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if result.returncode:
             raise RuntimeError('Unable to pull the verified release image; existing installation is unchanged')
-    pending = {'kind': 'rollback' if rollback else 'upgrade', 'old_state': state, 'target': version, 'phase': 'prepared'}
+    selected = dict(line.split('=', 1) for line in (root / 'compose.env').read_text().splitlines() if '=' in line)
+    previous = (selected.get('POSTGRES_IMAGE'), selected.get('REDIS_IMAGE'))
+    if previous not in (LEGACY_SUPPORT, SUPPORT):
+        raise RuntimeError('Unreviewed current support images')
+    pending = {'kind': 'rollback' if rollback else 'upgrade', 'old_state': state, 'target': version,
+               'phase': 'prepared', 'previous_support': previous}
     private_write(root / 'pending.json', pending)
     try:
         backup = snapshot(root, resume=False)
         pending.update(phase='backed_up', backup=str(backup))
         private_write(root / 'pending.json', pending)
         activate_files(root, root / 'releases' / version)
+        start_support(root)
         if not rollback:
             image_policy = json.loads(compose(root, 'run', '--rm', '--no-deps', 'migrate', 'schema', capture=True))
             if image_policy != target['schema']:
