@@ -57,6 +57,12 @@ class ProvidedReleaseMetadata(urllib.request.BaseHandler):
         return response
 
 
+def needs_canonical_bootstrap(release, manager):
+    """Pre-transfer managers need a verified canonical download before first start."""
+    return ('https://github.com/ChefTaco/ChatterMost' in (release.get('html_url') or '')
+            or b"REPOSITORY = 'ChefTaco/ChatterMost'" in manager)
+
+
 def scrub_credentials(environ=None):
     """Remove every GitHub credential from the environment that started processes inherit."""
     environ = os.environ if environ is None else environ
