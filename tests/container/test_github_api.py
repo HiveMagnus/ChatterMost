@@ -1,8 +1,12 @@
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest import mock
@@ -63,6 +67,43 @@ class ProvidedReleaseMetadataTest(unittest.TestCase):
         for url in ('https://github.com/HiveMagnus/ChatterMost/releases/download/v0.3.2/a.tar.gz',
                     'https://objects.githubusercontent.com/a', 'https://ghcr.io/v2/'):
             self.assertIsNone(handler.https_open(urllib.request.Request(url)))
+
+    def test_published_install_uses_the_selected_manager_transport_for_every_launch(self):
+        # Exercise the harness entry point without running Docker or contacting GitHub.
+        version = '0.14.0'
+        archive = io.BytesIO()
+        with tarfile.open(fileobj=archive, mode='w:gz') as bundle:
+            for name, data in [('chattermost', b''), ('release.json', b'{}')]:
+                member = tarfile.TarInfo(f'chattermost-{version}/{name}')
+                member.size = len(data)
+                bundle.addfile(member, io.BytesIO(data))
+        payload = archive.getvalue()
+        release = {'assets': [{'name': f'chattermost-{version}.tar.gz',
+                              'digest': 'sha256:' + hashlib.sha256(payload).hexdigest(),
+                              'browser_download_url': 'https://example.com/bundle.tar.gz'}]}
+        for mode in ('anonymous', 'provided'):
+            with self.subTest(mode=mode):
+                work = self.root / mode
+                installation = work / 'installation'
+                installation.mkdir(parents=True)
+                (installation / 'chattermost').write_text('def compose(*args): pass\n')
+                env = {**CREDENTIALS, github_api.METADATA_ENV: str(self.root) if mode == 'provided' else ''}
+                with (mock.patch.dict(os.environ, env),
+                      mock.patch.object(sys, 'argv', ['published.py', version, '--keep', str(work)]),
+                      mock.patch('os.umask'),
+                      mock.patch('builtins.print'),
+                      mock.patch('urllib.request.urlopen', side_effect=[io.BytesIO(json.dumps(release).encode()), io.BytesIO(payload)]),
+                      mock.patch('subprocess.run') as run):
+                    runpy.run_path('tests/container/published.py')
+                    self.assertFalse(set(CREDENTIALS).intersection(os.environ))
+                package = work / f'chattermost-{version}' / 'chattermost'
+                tool = installation / 'chattermost'
+                commands = [call.args[0] for call in run.call_args_list if '--directory' in call.args[0]]
+                expected = [(package, 'setup'), (tool, 'start'), (tool, 'start')]
+                self.assertEqual(len(commands), len(expected))
+                for command, (manager, action) in zip(commands, expected):
+                    prefix = github_api.manager_command(manager, env)
+                    self.assertEqual(command[:len(prefix) + 3], [*prefix, '--directory', str(installation), action])
 
     def test_manager_command_is_the_tool_itself_without_metadata(self):
         self.assertEqual(github_api.manager_command('/opt/release/chattermost', {}), ['/opt/release/chattermost'])
