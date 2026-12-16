@@ -252,7 +252,7 @@ try:
     smoke()
     if not app_digest:
         # Exercise every distributed CLI entry point with real public artifacts.
-        cli = [str(root / 'chattermost'), '--directory', str(root)]
+        cli = [*github_api.manager_command(root / 'chattermost'), '--directory', str(root)]
         actual_run(cli + ['status'], check=True, stdout=subprocess.DEVNULL)
         actual_run(cli + ['start'], check=True)
         cli_backup = Path(actual_run(cli + ['backup'], check=True, stdout=subprocess.PIPE, text=True).stdout.strip())

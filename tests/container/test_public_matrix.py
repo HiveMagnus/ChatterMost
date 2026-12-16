@@ -5,8 +5,11 @@ import io
 import json
 import runpy
 import tarfile
+import tempfile
 import unittest
-from unittest.mock import patch
+from pathlib import Path
+from unittest.mock import Mock, call, patch
+from urllib.error import HTTPError
 
 
 class PublicMatrixTests(unittest.TestCase):
@@ -73,7 +76,7 @@ class PublicMatrixTests(unittest.TestCase):
                 tar.addfile(member, io.BytesIO(data))
         archive = stream.getvalue()
         digest = 'sha256:' + hashlib.sha256(archive).hexdigest()
-        metadata = {'tag_name': 'v0.2.3', 'assets': [{'name': prefix + '.tar.gz', 'digest': digest,
+        metadata = {'tag_name': 'v0.2.3', 'draft': False, 'prerelease': False, 'assets': [{'name': prefix + '.tar.gz', 'digest': digest,
                     'browser_download_url': 'https://github.com/HiveMagnus/ChatterMost/releases/download/v0.2.3/' + prefix + '.tar.gz'}]}
         with patch('urllib.request.urlopen', side_effect=[io.BytesIO(json.dumps(metadata).encode()), io.BytesIO(archive)]):
             policy, actual = self.module['download_release']('0.2.3')
@@ -82,6 +85,78 @@ class PublicMatrixTests(unittest.TestCase):
         with patch('urllib.request.urlopen', side_effect=[io.BytesIO(json.dumps(metadata).encode()), io.BytesIO(archive + b'tampered')]):
             with self.assertRaisesRegex(ValueError, 'integrity mismatch'):
                 self.module['download_release']('0.2.3')
+
+    def test_public_plan_pins_one_anonymous_response_per_release(self):
+        plan, _, _, _ = self.fixture()
+        target = plan['version']
+        versions = [target, *plan['upgrade_from']]
+
+        def metadata(version):
+            name = f'chattermost-{version}.tar.gz'
+            return json.dumps({'tag_name': 'v' + version, 'draft': False, 'prerelease': False, 'assets': [{
+                'name': name, 'digest': 'sha256:' + 'c' * 64,
+                'browser_download_url': f'https://github.com/HiveMagnus/ChatterMost/releases/download/v{version}/{name}',
+            }]}).encode()
+
+        with tempfile.TemporaryDirectory() as work:
+            directory = Path(work) / 'metadata'
+            file = Path(work) / 'plan.json'
+            create = self.module['public_plan']
+            verify = self.module['verified_plan']
+            fetch = Mock(side_effect=metadata)
+            download = Mock(return_value=(plan, plan['archive_digest']))
+            with patch.dict(create.__globals__, fetch_metadata=fetch, download_release=download):
+                result = create(target, directory)
+            download.assert_called_once_with(target, metadata(target))
+            self.assertEqual(fetch.call_args_list, [call(v) for v in versions])
+            file.write_text(json.dumps(result))
+            digest = hashlib.sha256(file.read_bytes()).hexdigest()
+            self.assertEqual(verify(file, digest, target, versions[-1]), result)
+            with self.assertRaisesRegex(ValueError, 'baseline'):
+                verify(file, digest, target, '0.4.1')
+            with self.assertRaisesRegex(ValueError, 'plan digest'):
+                verify(file, '0' * 64, target)
+            extra = directory / 'v0.4.1.json'
+            extra.write_bytes(metadata('0.4.1'))
+            with self.assertRaisesRegex(ValueError, 'inventory'):
+                verify(file, digest, target)
+            extra.unlink()
+            baseline = directory / f'v{versions[-1]}.json'
+            self.assertEqual(baseline.read_bytes(), metadata(versions[-1]))
+            baseline.write_bytes(metadata(target))
+            with self.assertRaisesRegex(ValueError, 'metadata digest'):
+                verify(file, digest, target)
+            baseline.unlink()
+            with self.assertRaisesRegex(ValueError, 'inventory'):
+                verify(file, digest, target)
+
+    def test_baseline_requires_a_stable_exact_tag_and_unique_digest_bound_asset(self):
+        name = 'chattermost-0.14.0.tar.gz'
+        asset = {'name': name, 'digest': 'sha256:' + 'c' * 64,
+                 'browser_download_url': 'https://github.com/HiveMagnus/ChatterMost/releases/download/v0.14.0/' + name}
+        metadata = {'tag_name': 'v0.14.0', 'draft': False, 'prerelease': False, 'assets': [asset]}
+        for change in ({'tag_name': 'v0.14.1'}, {'draft': True}, {'prerelease': True}, {'assets': []},
+                       {'assets': [asset, asset]}, {'assets': [{**asset, 'digest': 'invalid'}]},
+                       {'assets': [{**asset, 'browser_download_url': 'https://example.com/' + name}]}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.module['release_asset']('0.14.0', json.dumps({**metadata, **change}))
+
+    def test_only_transient_http_failures_retry_with_a_bounded_budget(self):
+        fetch = self.module['fetch_metadata']
+        limit = HTTPError('', 403, 'rate limit exceeded', {'Retry-After': '8'}, None)
+        with patch('time.sleep') as sleep, patch('urllib.request.urlopen', side_effect=[limit, io.BytesIO(b'public')]) as get:
+            self.assertEqual(fetch('0.14.0'), b'public')
+            sleep.assert_called_once_with(8)
+            self.assertEqual(get.call_count, 2)
+            self.assertEqual(get.call_args.args, ('https://api.github.com/repos/HiveMagnus/ChatterMost/releases/tags/v0.14.0',))
+        for code, headers, attempts in [(403, {}, 1), (404, {}, 1), (429, {'Retry-After': '300'}, 1),
+                                        (403, {'X-RateLimit-Remaining': '0'}, 3), (503, {}, 3)]:
+            with self.subTest(code=code, headers=headers), patch('time.sleep') as sleep, \
+                    patch('urllib.request.urlopen', side_effect=HTTPError('', code, 'failure', headers, None)) as get:
+                with self.assertRaises(HTTPError):
+                    fetch('0.14.0')
+                self.assertEqual(get.call_count, attempts)
+                self.assertLessEqual(sum(item.args[0] for item in sleep.call_args_list), 120)
 
     def test_missing_duplicate_wrong_source_and_wrong_platform_fail(self):
         for change in ['missing', 'duplicate', 'source', 'platform']:
