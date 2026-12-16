@@ -25,7 +25,8 @@ class PublicMatrixTests(unittest.TestCase):
         fresh = [{'version': plan['version'], 'architecture': arch,
                   'anonymous_pull': True, 'fresh_install': True, 'restart_persistence': True,
                   'synthetic_http_files_bot_websocket': True,
-                  'release_asset_digest': plan['archive_digest'], 'images': release}
+                  'canonical_download_bootstrap': False,
+                  'release_asset_digest': plan['archive_digest'], 'images': copy.deepcopy(release)}
                  for arch in plan['runners'].values()]
         paths = [{'baseline': row['baseline'], 'version': plan['version'],
                   'architecture': row['architecture'], 'execution': 'native',
@@ -43,15 +44,39 @@ class PublicMatrixTests(unittest.TestCase):
         self.assertEqual(4, len(plan['matrix']['include']))
         self.assertEqual(paths, self.module['aggregate'](plan, fresh, paths, jobs)['paths'])
 
+    def test_fresh_install_requires_exact_bootstrap_and_manifest(self):
+        for invalid in [None, 0, 'false', True]:
+            with self.subTest(invalid=invalid):
+                plan, fresh, paths, jobs = self.fixture()
+                fresh[0]['canonical_download_bootstrap'] = invalid
+                with self.assertRaisesRegex(ValueError, 'Fresh-install'):
+                    self.module['aggregate'](plan, fresh, paths, jobs)
+        plan, fresh, paths, jobs = self.fixture()
+        fresh[0]['images']['operator_path'] = '/synthetic/private'
+        with self.assertRaisesRegex(ValueError, 'Fresh-install'):
+            self.module['aggregate'](plan, fresh, paths, jobs)
+
+    def test_no_fresh_or_lifecycle_field_can_be_omitted(self):
+        for group in ('fresh', 'paths'):
+            plan, fresh, paths, jobs = self.fixture()
+            entry = (fresh if group == 'fresh' else paths)[0]
+            for field in list(entry):
+                with self.subTest(group=group, field=field):
+                    saved = entry.pop(field)
+                    with self.assertRaises(ValueError):
+                        self.module['aggregate'](plan, fresh, paths, jobs)
+                    entry[field] = saved
+
     def test_historical_policy_without_upgrade_sources_keeps_both_fresh_installs(self):
         _, fresh, _, jobs = self.fixture()
         release = {'version': '0.2.3', 'app_image': fresh[0]['images']['app_image']}
-        plan = self.module['plan_release']('0.2.3', release, 'sha256:' + 'c' * 64)
+        plan = self.module['plan_release']('0.2.3', release, 'sha256:' + 'c' * 64, bootstrap=True)
         self.assertEqual([], plan['upgrade_from'])
         self.assertEqual([], plan['matrix']['include'])
         self.assertIsNone(plan['migrator_image'])
         for proof in fresh:
             proof['version'] = '0.2.3'
+            proof['canonical_download_bootstrap'] = True
             proof['images'] = release
         jobs['lifecycle']['result'] = 'skipped'
         result = self.module['aggregate'](plan, fresh, [], jobs)
@@ -71,6 +96,8 @@ class PublicMatrixTests(unittest.TestCase):
             tar.addfile(directory)
             for name in ['chattermost', 'compose.yaml', 'release.json', 'README.md', 'LICENSE', 'NOTICE']:
                 data = json.dumps(release).encode() if name == 'release.json' else b'synthetic'
+                if name == 'chattermost':
+                    data = b"REPOSITORY = 'ChefTaco/ChatterMost'"
                 member = tarfile.TarInfo(prefix + '/' + name)
                 member.size = len(data)
                 tar.addfile(member, io.BytesIO(data))
@@ -79,7 +106,8 @@ class PublicMatrixTests(unittest.TestCase):
         metadata = {'tag_name': 'v0.2.3', 'draft': False, 'prerelease': False, 'assets': [{'name': prefix + '.tar.gz', 'digest': digest,
                     'browser_download_url': 'https://github.com/HiveMagnus/ChatterMost/releases/download/v0.2.3/' + prefix + '.tar.gz'}]}
         with patch('urllib.request.urlopen', side_effect=[io.BytesIO(json.dumps(metadata).encode()), io.BytesIO(archive)]):
-            policy, actual = self.module['download_release']('0.2.3')
+            policy, actual, bootstrap = self.module['download_release']('0.2.3')
+        self.assertIs(bootstrap, True)
         self.assertEqual(release, policy)
         self.assertEqual([], self.module['plan_release']('0.2.3', policy, actual)['upgrade_from'])
         with patch('urllib.request.urlopen', side_effect=[io.BytesIO(json.dumps(metadata).encode()), io.BytesIO(archive + b'tampered')]):
@@ -104,7 +132,7 @@ class PublicMatrixTests(unittest.TestCase):
             create = self.module['public_plan']
             verify = self.module['verified_plan']
             fetch = Mock(side_effect=metadata)
-            download = Mock(return_value=(plan, plan['archive_digest']))
+            download = Mock(return_value=(plan, plan['archive_digest'], False))
             with patch.dict(create.__globals__, fetch_metadata=fetch, download_release=download):
                 result = create(target, directory)
             download.assert_called_once_with(target, metadata(target))
@@ -178,7 +206,8 @@ class PublicMatrixTests(unittest.TestCase):
                     self.module['aggregate'](plan, fresh, paths, jobs)
 
     def test_failed_browser_integrity_or_anonymous_claim_is_refused(self):
-        for change in [{'passed': ['upgrade']}, {'browser_login_and_websocket': False},
+        for change in [{'passed': [*self.module['POLICY']['REQUIRED_PROOFS'], 'extra']},
+                       {'passed': ['upgrade']}, {'browser_login_and_websocket': False},
                        {'public_archive_cli': False}, {'execution': 'emulated'},
                        {'app_image': 'unreviewed'}, {'operator_path': '/synthetic/private'}]:
             with self.subTest(change=change):

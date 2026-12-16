@@ -52,9 +52,7 @@ package = work / prefix
 try:
     subprocess.run([*github_api.manager_command(package / 'chattermost'), '--directory', str(root), 'setup', '--server-url', f'http://127.0.0.1:{args.port}', '--port', str(args.port)], check=True)
     root_created = True
-    historical_origin = 'https://github.com/ChefTaco/ChatterMost' in (
-        str(release.get('html_url', '')) or ''
-    ) or "REPOSITORY = 'ChefTaco/ChatterMost'" in (package / 'chattermost').read_text()
+    historical_origin = github_api.needs_canonical_bootstrap(release, (package / 'chattermost').read_bytes())
     if historical_origin:
         # Verify the original bundle against the canonical asset URL before the
         # pre-transfer manager starts. Its own cached release checks still run.

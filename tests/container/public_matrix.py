@@ -65,7 +65,8 @@ def release_asset(version, raw):
 
 
 def download_release(version, raw=None):
-    asset = release_asset(version, fetch_metadata(version) if raw is None else raw)
+    raw = fetch_metadata(version) if raw is None else raw
+    asset = release_asset(version, raw)
     with urllib.request.urlopen(asset['browser_download_url'], timeout=60) as response:
         archive = response.read(8 * 1024 * 1024 + 1)
     digest = 'sha256:' + hashlib.sha256(archive).hexdigest()
@@ -79,6 +80,7 @@ def download_release(version, raw=None):
                 or any(not (m.isfile() or m.isdir()) or m.size > 2 * 1024 * 1024 for m in members)):
             raise ValueError('Unexpected public archive members')
         release = json.load(tar.extractfile(prefix + '/release.json'))
+        bootstrap = github_api.needs_canonical_bootstrap(json.loads(raw), tar.extractfile(prefix + '/chattermost').read())
     if POLICY['version_tuple'](version) >= (0, 3, 0):
         # Reuse the stock modern policy validator without imposing it on old fresh-only bundles.
         manager = runpy.run_path('distribution/chattermost', run_name='public_policy_validation')
@@ -86,10 +88,10 @@ def download_release(version, raw=None):
             directory = Path(temporary)
             (directory / 'release.json').write_text(json.dumps(release))
             release = manager['metadata'](directory)
-    return release, digest
+    return release, digest, bootstrap
 
 
-def plan_release(version, release, archive_digest):
+def plan_release(version, release, archive_digest, bootstrap=False):
     target = POLICY['version_tuple'](version)
     if release.get('version') != version:
         raise ValueError('Published release differs from the requested version')
@@ -100,6 +102,8 @@ def plan_release(version, release, archive_digest):
         'app_image': release['app_image'],
         'migrator_image': release.get('migrator_image') if target < (0, 3, 0) else release['migrator_image'],
         'archive_digest': archive_digest,
+        'canonical_download_bootstrap': bootstrap,
+        'images': release,
         'matrix': {'include': [
             {'runner': runner, 'architecture': architecture, 'baseline': baseline}
             for runner, architecture in RUNNERS.items() for baseline in sources
@@ -110,8 +114,8 @@ def plan_release(version, release, archive_digest):
 def public_plan(version, directory):
     """Capture the original public API responses, never release archives or credentials."""
     target = fetch_metadata(version)
-    release, digest = download_release(version, target)
-    plan = plan_release(version, release, digest)
+    release, digest, bootstrap = download_release(version, target)
+    plan = plan_release(version, release, digest, bootstrap)
     directory.mkdir(mode=0o700, parents=True)
     plan['metadata'] = {}
     for item in [version, *plan['upgrade_from']]:
@@ -155,9 +159,13 @@ def aggregate(plan, fresh, paths, jobs):
     if len(fresh) != len(expected_arches) or {p.get('architecture') for p in fresh} != expected_arches:
         raise ValueError('Missing or duplicate native fresh-install platform')
     for proof in fresh:
-        if (not set(proof).issubset({'version', 'architecture', 'anonymous_pull', 'fresh_install',
-                                    'restart_persistence', 'synthetic_http_files_bot_websocket',
-                                    'release_asset_digest', 'images'})
+        if (set(proof) != {'version', 'architecture', 'anonymous_pull', 'fresh_install',
+                           'restart_persistence', 'synthetic_http_files_bot_websocket',
+                           'release_asset_digest', 'canonical_download_bootstrap', 'images'}
+                or type(proof['canonical_download_bootstrap']) is not bool
+                or proof['canonical_download_bootstrap'] is not plan['canonical_download_bootstrap']
+                # JSON distinguishes boolean and integer fields that Python compares as equal.
+                or json.dumps(proof['images'], sort_keys=True) != json.dumps(plan['images'], sort_keys=True)
                 or proof.get('version') != plan['version']
                 or any(proof.get(key) is not True for key in (
                     'anonymous_pull', 'fresh_install', 'restart_persistence', 'synthetic_http_files_bot_websocket'))
@@ -174,8 +182,9 @@ def aggregate(plan, fresh, paths, jobs):
                 or proof.get('public_archive_cli') is not True or proof.get('image_source') != 'registry'
                 or proof.get('browser_login_and_websocket') is not True
                 or not isinstance(proof.get('passed'), list)
-                or not POLICY['REQUIRED_PROOFS'].issubset(proof['passed'])
-                or not set(proof).issubset(POLICY['PUBLIC_FIELDS'])
+                or not all(isinstance(item, str) for item in proof['passed'])
+                or sorted(proof['passed']) != sorted(POLICY['REQUIRED_PROOFS'])
+                or set(proof) != POLICY['PUBLIC_FIELDS']
                 or any(proof.get(key) != plan[key] for key in ('app_image', 'migrator_image'))):
             raise ValueError('Failed or mismatched anonymous native lifecycle proof')
     return {'version': plan['version'], 'upgrade_from': plan['upgrade_from'],
