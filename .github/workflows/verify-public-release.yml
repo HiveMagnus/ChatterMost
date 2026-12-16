@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      sha256: ${{ steps.plan.outputs.sha256 }}
       has_paths: ${{ steps.plan.outputs.has_paths }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -21,11 +22,11 @@ jobs:
         id: plan
         env:
           VERSION: ${{ inputs.version }}
-        run: python3 tests/container/public_matrix.py plan "$VERSION" --output /tmp/public-release-plan.json
+        run: python3 tests/container/public_matrix.py plan "$VERSION" --output /tmp/public-plan/public-release-plan.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: public-release-plan
-          path: /tmp/public-release-plan.json
+          path: /tmp/public-plan
           if-no-files-found: error
   install:
     needs: plan
@@ -40,10 +41,18 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: {node-version: 24.22.3, cache: npm}
       - run: npm ci
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: public-release-plan
+          path: /tmp/public-plan
       - name: Anonymous release and registry install, real persistence and WebSocket proof
         env:
+          PLAN_SHA256: ${{ needs.plan.outputs.sha256 }}
+          CHATTERMOST_GITHUB_RELEASE_METADATA: /tmp/public-plan/metadata
           VERSION: ${{ inputs.version }}
-        run: python3 tests/container/published.py "$VERSION" --keep /tmp/chattermost-public-proof
+        run: |
+          python3 tests/container/public_matrix.py verify "$VERSION" --plan /tmp/public-plan/public-release-plan.json --sha256 "$PLAN_SHA256"
+          python3 tests/container/published.py "$VERSION" --keep /tmp/chattermost-public-proof
       - name: Upload sanitized synthetic evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -74,8 +83,14 @@ jobs:
         with: {node-version: 24.22.3, cache: npm}
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: public-release-plan
+          path: /tmp/public-plan
       - name: Real anonymous published CLI lifecycle for one declared source
         env:
+          PLAN_SHA256: ${{ needs.plan.outputs.sha256 }}
+          CHATTERMOST_GITHUB_RELEASE_METADATA: /tmp/public-plan/metadata
           VERSION: ${{ inputs.version }}
           BASELINE: ${{ matrix.baseline }}
           CHATTERMOST_LIFECYCLE_PORT: '18067'
@@ -83,6 +98,7 @@ jobs:
           CHATTERMOST_LIFECYCLE_REPORT: /tmp/chattermost-public-proof/lifecycle-path.json
           DOCKER_CONFIG: /tmp/chattermost-anonymous-docker
         run: |
+          python3 tests/container/public_matrix.py verify "$VERSION" --plan /tmp/public-plan/public-release-plan.json --sha256 "$PLAN_SHA256" --baseline "$BASELINE"
           mkdir -m 700 "$DOCKER_CONFIG"
           printf '%s\n' '{"auths":{}}' > "$DOCKER_CONFIG/config.json"
           if [ -d "$HOME/.docker/cli-plugins" ]; then
@@ -107,9 +123,11 @@ jobs:
           path: /tmp/chattermost-public-evidence
       - name: Require both anonymous installs and every native source/platform proof
         env:
+          VERSION: ${{ inputs.version }}
+          PLAN_SHA256: ${{ needs.plan.outputs.sha256 }}
           PUBLIC_JOB_RESULTS: ${{ toJSON(needs) }}
         run: |
-          python3 tests/container/public_matrix.py aggregate \
+          python3 tests/container/public_matrix.py aggregate "$VERSION" --sha256 "$PLAN_SHA256" \
             --plan /tmp/chattermost-public-evidence/public-release-plan/public-release-plan.json \
             --proofs /tmp/chattermost-public-evidence \
             --output /tmp/chattermost-public-aggregate.json

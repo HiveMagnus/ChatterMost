@@ -9,9 +9,9 @@ the directory of those responses. These tests then answer the manager's
 releases/tags reads from that directory, including in manager commands the
 tests start (see manager_command()), and refuse any other api.github.com read.
 No token reaches the test process or anything it starts. Asset downloads and
-registry pulls stay anonymous, the manager code is unchanged, and the public
-verification workflow does not set the directory, so it still proves the
-anonymous installation path.
+registry pulls stay anonymous, the manager code is unchanged, and public verification
+uses only metadata fetched anonymously by its plan job. Without provided
+metadata the manager still runs directly.
 """
 import email.message
 import io

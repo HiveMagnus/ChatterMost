@@ -833,9 +833,14 @@ gh workflow run verify-public-release.yml --ref main -f version=0.14.2
 
 Substitute the newly published version. Check both native fresh-install jobs,
 every source/platform lifecycle job and the final aggregate. Each lifecycle job
-uses the published manager anonymously for one declared source, keeping repeated
-release-metadata requests within GitHub's anonymous API budget. No local application
-build or registry credentials are used. The aggregate requires both native
+uses the published manager anonymously for one declared source. The plan job reads
+public release metadata once per version without authentication, retrying transient
+HTTP failures at most twice with up to two minutes of total backoff per version.
+The other jobs verify the plan digest against the job output and check the exact
+metadata inventory and file digests. The manager reads those responses for release
+lookups and rejects any unplanned API read. Jobs still download release archives
+and pull images anonymously. No local application build or registry credentials
+are used. The aggregate requires both native
 architectures, every declared source, browser and recovery proof, and the exact
 published archive/image digests. Missing, failed, skipped or mismatched coverage
 prevents a success report. Review logs and all uploaded reports for privacy before sharing.
