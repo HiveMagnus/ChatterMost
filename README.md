@@ -7,8 +7,8 @@ ChatterMost lets teams chat with supervised agents using Mattermost-compatible c
 **Try it on its own.** [Verify and extract the release bundle](docs/containers.md#install-a-release). Replace the example origin with your HTTPS address and use a new installation directory.
 
 ```sh
-./chattermost-0.14.1/chattermost --directory "$HOME/chattermost-installation" setup --server-url https://chat.example.test
-./chattermost-0.14.1/chattermost --directory "$HOME/chattermost-installation" start
+./chattermost-0.14.2/chattermost --directory "$HOME/chattermost-installation" setup --server-url https://chat.example.test
+./chattermost-0.14.2/chattermost --directory "$HOME/chattermost-installation" start
 ```
 
 **In Hive 4.** ChatterMost runs on Agent servers with the full profile. Link chat accounts to Ops identities for browser access.
@@ -62,7 +62,7 @@ version advertisement, troubleshooting and what the tests establish.
 
 ## Install the backend
 
-Use the [0.14.1 Compose distribution](https://github.com/HiveMagnus/ChatterMost/releases/tag/v0.14.1).
+Use the [0.14.2 Compose distribution](https://github.com/HiveMagnus/ChatterMost/releases/tag/v0.14.2).
 It includes the application, Postgres, persistent attachments/profile images and
 optional Redis for rate limiting. Public images support `linux/amd64` and
 `linux/arm64`; no source checkout, Node installation, registry login or local
@@ -81,7 +81,7 @@ provides a copyable installation runbook for coding and Hermes agents.
 
 The bundle pins image digests. Keep one application instance: Redis supplies abuse
 counters; runtime writes and WebSocket delivery remain local to that instance.
-For existing installations, the supported upgrade sources for **0.14.1** are **0.14.0**, **0.13.2**, **0.13.0** and the **0.9.0** stepping stone, through the [release manager](docs/upgrading.md), preserving
+For existing installations, the supported upgrade sources for **0.14.2** are **0.14.0**, **0.13.2**, **0.13.0** and the **0.9.0** stepping stone, through the [release manager](docs/upgrading.md), preserving
 credentials and data. Installations on 0.12.2 or 0.12.3 upgrade through 0.13.2. Installations on 0.11.0 upgrade to 0.12.3 first, installations on 0.10.0 upgrade to 0.12.2 first, installations on 0.8.0 upgrade to 0.9.0 first, and installations on 0.3.2 to 0.7.2 upgrade to 0.8.0 and then 0.9.0. Native-to-Compose moves use the separate
 [migration procedure](docs/container-migration.md).
 
