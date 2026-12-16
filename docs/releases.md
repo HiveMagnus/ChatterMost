@@ -15,7 +15,9 @@ publish a new version only for an intentional distribution change. Client and
 Hermes instructions live in the [client guide](clients.md),
 [Hermes guide](hermes-compatibility.md) and [agent runbook](../AGENTS.md#installation-runbook-for-agents).
 
-## Changes in 0.14.1
+## Changes in 0.14.2
+
+- The release checks reuse verified source metadata for setup and both starts. A GitHub API rate limit interrupted the 0.14.1 candidate. That tag has no published bundle and is not an upgrade source.
 
 - Update HiveCommon to 0.13.0 and the development semver dependency to 7.8.6. No database migration is required.
 
@@ -719,8 +721,8 @@ database migration was added. Publication does not alter an installed release.
 
 | Artifact | Meaning |
 | --- | --- |
-| `ghcr.io/hivemagnus/chattermost:0.14.1` | Multi-architecture application image |
-| `ghcr.io/hivemagnus/chattermost-migrator:0.14.1` | Matching one-off migrator |
+| `ghcr.io/hivemagnus/chattermost:0.14.2` | Multi-architecture application image |
+| `ghcr.io/hivemagnus/chattermost-migrator:0.14.2` | Matching one-off migrator |
 | `VERSION-amd64`, `VERSION-arm64` image tags | Native build outputs; may exist before all release checks finish |
 | `chattermost-VERSION.tar.gz` | Allowlisted bundle: manager, Compose, manifest, installation README, Apache license and notice |
 | `release.json` | Exact app/migrator/infrastructure digests, source revision, schema/lineage, platforms and permitted upgrade sources |
@@ -728,7 +730,7 @@ database migration was added. Publication does not alter an installed release.
 | `scan-*.json`, `lifecycle-proof-*.json` | Filtered vulnerability findings and sanitized native lifecycle evidence |
 
 Install a completed [GitHub release](https://github.com/HiveMagnus/ChatterMost/releases),
-not a candidate architecture tag. The 0.14.1 lifecycle covers upgrades from 0.14.0, 0.13.2, 0.13.0 and the 0.9.0 stepping stone. The application has one writer
+not a candidate architecture tag. The 0.14.2 lifecycle covers upgrades from 0.14.0, 0.13.2, 0.13.0 and the 0.9.0 stepping stone. The application has one writer
 and local WebSocket fanout. Both supported Linux architectures execute on native
 CI runners; there is no claim of emulated execution as native proof.
 
@@ -826,7 +828,7 @@ A successful push is not installation proof. Dispatch the public verification
 workflow for the exact completed release:
 
 ```bash
-gh workflow run verify-public-release.yml --ref main -f version=0.14.1
+gh workflow run verify-public-release.yml --ref main -f version=0.14.2
 ```
 
 Substitute the newly published version. Check both native fresh-install jobs,
