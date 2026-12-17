@@ -171,8 +171,9 @@ async function handleUpgradeRequest(request: IncomingMessage, socket: Duplex, he
         websocket.close(1008, 'Message rate exceeded');
         return;
       }
+      const raw = rawDataToString(data);
       if (traceActions) {
-        const message = parseWebSocketMessageMetadata(rawDataToString(data));
+        const message = parseWebSocketMessageMetadata(raw);
         process.stdout.write(
           JSON.stringify({
             level: 'info',
@@ -183,9 +184,9 @@ async function handleUpgradeRequest(request: IncomingMessage, socket: Duplex, he
         );
       }
       void Promise.resolve().then(async()=>{
-        if (env.AUTHENTICATED_REHEARSAL && !rehearsalSocketActionAllowed(rawDataToString(data))) { websocket.close(1008, 'Read-only rehearsal'); return; }
+        if (env.AUTHENTICATED_REHEARSAL && !rehearsalSocketActionAllowed(raw)) { websocket.close(1008, 'Read-only rehearsal'); return; }
         if(bound && !(await validate())){websocket.close(1008,'Session expired');return;}
-        await services.hub.handleClientMessage(connection.id, rawDataToString(data), (token) => services.sessions.authenticateToken(token), services.statuses);
+        await services.hub.handleClientMessage(connection.id, raw, (token) => services.sessions.authenticateToken(token), services.statuses);
       })
         .catch((error: unknown) => {
           process.stdout.write(
