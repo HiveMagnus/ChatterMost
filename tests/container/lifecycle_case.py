@@ -63,7 +63,6 @@ try:
     else:
         # The final verification downloads and checks the actual public release.
         actual_fetch(root, version)
-        tool = root / 'releases' / version / 'chattermost'
 
     if local:
         def activate(root_arg, release):
