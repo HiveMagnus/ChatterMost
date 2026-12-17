@@ -4347,18 +4347,18 @@ export function isAdmin(user: UserRecord): boolean {
   return user.roles.split(/\s+/u).includes('system_admin');
 }
 
-// Posts held by supervision (submitted/quarantined/rejected) must not leak to
-// other members while they are pending or blocked. The post author still sees
-// their own held post, and system admins see everything for moderation.
-/** A deleted post as reported to clients: identity and timestamps only, never its former content. */
 function changedAt(post: PostRecord): number {
   return Math.max(post.createAt, post.updateAt, post.deleteAt);
 }
 
+/** A deleted post as reported to clients: identity and timestamps only, never its former content. */
 export function redactDeletedPost(post: PostRecord): PostRecord {
   return { ...post, message: '', props: {}, hashtags: '', fileIds: [], metadata: {} };
 }
 
+// Posts held by supervision (submitted/quarantined/rejected) must not leak to
+// other members while they are pending or blocked. The post author still sees
+// their own held post, and system admins see everything for moderation.
 function isLifecycleVisibleTo(post: PostRecord, actor: UserRecord): boolean {
   if (post.lifecycleState === 'approved' || post.lifecycleState === 'deleted') {
     return true;
@@ -4413,7 +4413,6 @@ function imageDimensions(mimeType: string, bytes: Uint8Array): { width: number; 
 export function extractMentions(message: string): string[] {
   return [...message.matchAll(/@([a-z0-9._-]+)/giu)].map((match) => match[1] ?? '');
 }
-
 
 /**
  * The `@names` a message mentions for unread counting, lower-cased, ignoring code fences and inline
