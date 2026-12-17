@@ -18,7 +18,6 @@
     "test:unit": "vitest run --dir tests/vitest",
     "test:e2e": "playwright test",
     "db:migrate": "prisma migrate deploy",
-    "db:seed": "tsx src/server/seed.ts",
     "provision:security-fusion": "tsx scripts/provision-security-fusion.ts",
     "import:mm-export": "node scripts/import-mattermost-export.mjs",
     "deploy": "bash scripts/deploy.sh",
@@ -48,7 +47,6 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.53.2",
-    "@types/cookie": "^0.6.0",
     "@types/node": "^24.0.8",
     "@types/ws": "^8.18.1",
     "eslint": "^10.8.0",

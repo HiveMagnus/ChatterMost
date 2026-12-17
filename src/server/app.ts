@@ -822,12 +822,7 @@ export async function createServerApp(env: AppEnv, options: ServerAppOptions = {
   });
   app.post('/api/v4/teams/:team_id/members', async (c) => {
     const auth = await requireAuth(c, services);
-    if (!isAdmin(auth.user)) {
-      const actorMembership = services.teams.getMember(c.req.param('team_id'), auth.user.id);
-      if (!actorMembership.roles.split(/\s+/u).includes('team_admin')) {
-        throw forbidden('Team admin role is required');
-      }
-    }
+    requireTeamAdmin(services, c.req.param('team_id'), auth);
     const body = await readJson(c, z.object({ user_id: z.string() }));
     services.teams.getTeam(c.req.param('team_id'));
     services.users.getById(body.user_id);
@@ -835,12 +830,7 @@ export async function createServerApp(env: AppEnv, options: ServerAppOptions = {
   });
   app.delete('/api/v4/teams/:team_id/members/:user_id', async (c) => {
     const auth = await requireAuth(c, services);
-    if (!isAdmin(auth.user)) {
-      const actorMembership = services.teams.getMember(c.req.param('team_id'), auth.user.id);
-      if (!actorMembership.roles.split(/\s+/u).includes('team_admin')) {
-        throw forbidden('Team admin role is required');
-      }
-    }
+    requireTeamAdmin(services, c.req.param('team_id'), auth);
     await services.teams.removeUserFromTeam(c.req.param('team_id'), c.req.param('user_id'), auth.user);
     return c.json(ok());
   });
@@ -953,9 +943,10 @@ export async function createServerApp(env: AppEnv, options: ServerAppOptions = {
     });
     return c.json([...new Map(results.map((channel) => [channel.id, channel])).values()].map(toMattermostChannel));
   });
-  app.get('/api/v4/teams/:team_id/channels/autocomplete', async (c) => {
+  // Both autocomplete routes answer the same: public channels and the caller's own, matched by name.
+  const autocompleteChannels = async (c: Context<AppHonoEnv>): Promise<Response> => {
     const auth = await requireAuth(c, services);
-    const teamId = c.req.param('team_id');
+    const teamId = requiredParam(c, 'team_id');
     services.teams.getMember(teamId, auth.user.id);
     const name = c.req.query('name') ?? '';
     const joinedIds = new Set(services.channels.listChannelIdsForUser(auth.user.id));
@@ -966,21 +957,9 @@ export async function createServerApp(env: AppEnv, options: ServerAppOptions = {
         .slice(0, 100)
         .map(toMattermostChannel)
     );
-  });
-  app.get('/api/v4/teams/:team_id/channels/search_autocomplete', async (c) => {
-    const auth = await requireAuth(c, services);
-    const teamId = c.req.param('team_id');
-    services.teams.getMember(teamId, auth.user.id);
-    const name = c.req.query('name') ?? '';
-    const joinedIds = new Set(services.channels.listChannelIdsForUser(auth.user.id));
-    return c.json(
-      services.channels
-        .searchTeamChannels(teamId, name)
-        .filter((channel) => channel.type === 'O' || joinedIds.has(channel.id))
-        .slice(0, 100)
-        .map(toMattermostChannel)
-    );
-  });
+  };
+  app.get('/api/v4/teams/:team_id/channels/autocomplete', autocompleteChannels);
+  app.get('/api/v4/teams/:team_id/channels/search_autocomplete', autocompleteChannels);
   app.get('/api/v4/teams/:team_id/channels/deleted', async (c) => {
     const auth = await requireAuth(c, services);
     const teamId = c.req.param('team_id');
@@ -2369,6 +2348,15 @@ async function requireAuth(c: Context<AppHonoEnv>, services: ServiceBundle): Pro
     throw unauthorized();
   }
   return auth;
+}
+
+/** Changing a team's roster takes a team admin of that team, or a system admin. */
+function requireTeamAdmin(services: ServiceBundle, teamId: string, auth: AuthContext): void {
+  if (isAdmin(auth.user)) return;
+  const actorMembership = services.teams.getMember(teamId, auth.user.id);
+  if (!actorMembership.roles.split(/\s+/u).includes('team_admin')) {
+    throw forbidden('Team admin role is required');
+  }
 }
 
 /** Team details and rosters are for the team's members and system admins. */

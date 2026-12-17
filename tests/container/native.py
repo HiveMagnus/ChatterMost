@@ -9,12 +9,18 @@ import subprocess
 import sys
 import tempfile
 
+APP_IMAGE = os.environ.get('CHATTERMOST_TEST_IMAGE', 'chattermost-local:release')
+MIGRATOR_IMAGE = os.environ.get('CHATTERMOST_TEST_MIGRATOR', 'chattermost-migrator-local:release')
+# Placeholder digests the bundle is built with; setup's environment file is pointed at the local images.
+APP_PLACEHOLDER = 'sha256:' + '0' * 64
+MIGRATOR_PLACEHOLDER = 'sha256:' + '1' * 64
+
 subprocess.run(['python3', 'tests/container/context.py'], check=True)
 # Inspect the final layers after pruning. Every loadable copy must match
 # the verified digest for its architecture, including the CLI cache.
 for image, expected in [
-    (os.environ.get('CHATTERMOST_TEST_IMAGE', 'chattermost-local:release'), '1,0'),
-    (os.environ.get('CHATTERMOST_TEST_MIGRATOR', 'chattermost-migrator-local:release'), '3,1'),
+    (APP_IMAGE, '1,0'),
+    (MIGRATOR_IMAGE, '3,1'),
 ]:
     subprocess.run(['docker', 'run', '--rm', '--network', 'none', '--read-only',
                     '--entrypoint', 'node', image, '-e', r"""
@@ -37,11 +43,11 @@ version = sys.argv[1]
 work = Path(tempfile.mkdtemp(prefix='chattermost-native-'))
 root = work / 'installation'
 try:
-    subprocess.run(['python3', 'distribution/package.py', version, 'sha256:' + '0' * 64, 'sha256:' + '1' * 64, str(work / 'bundle')], check=True)
+    subprocess.run(['python3', 'distribution/package.py', version, APP_PLACEHOLDER, MIGRATOR_PLACEHOLDER, str(work / 'bundle')], check=True)
     package = work / 'bundle' / f'chattermost-{version}'
     subprocess.run([str(package / 'chattermost'), '--directory', str(root), 'setup', '--server-url', 'http://127.0.0.1:18065', '--port', '18065', '--redis'], check=True)
     env_file = root / 'compose.env'
-    data = env_file.read_text().replace('ghcr.io/hivemagnus/chattermost@sha256:' + '0' * 64, os.environ.get('CHATTERMOST_TEST_IMAGE', 'chattermost-local:release')).replace('ghcr.io/hivemagnus/chattermost-migrator@sha256:' + '1' * 64, os.environ.get('CHATTERMOST_TEST_MIGRATOR', 'chattermost-migrator-local:release'))
+    data = env_file.read_text().replace('ghcr.io/hivemagnus/chattermost@' + APP_PLACEHOLDER, APP_IMAGE).replace('ghcr.io/hivemagnus/chattermost-migrator@' + MIGRATOR_PLACEHOLDER, MIGRATOR_IMAGE)
     env_file.write_text(data)
     manager = runpy.run_path(str(root / 'chattermost'), run_name='test_manager')
     compose = manager['compose']

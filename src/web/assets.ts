@@ -93,8 +93,7 @@ select {
   font: inherit;
 }
 
-button,
-.icon-button {
+button {
   border: 0;
   border-radius: 6px;
   background: var(--teal);
@@ -106,13 +105,11 @@ button,
   transition: background 180ms ease, color 180ms ease, border-color 180ms ease, transform 180ms ease;
 }
 
-button:hover:not(:disabled),
-.icon-button:hover:not(:disabled) {
+button:hover:not(:disabled) {
   transform: translateY(-1px);
 }
 
-button:disabled,
-.icon-button:disabled {
+button:disabled {
   cursor: not-allowed;
   opacity: 0.48;
 }
@@ -263,29 +260,6 @@ textarea {
   background: var(--app-bg);
 }
 
-.team-rail {
-  background: var(--rail);
-  display: grid;
-  align-content: start;
-  gap: 10px;
-  padding: 12px 8px;
-}
-
-.team-button,
-.rail-button {
-  width: 48px;
-  height: 48px;
-  min-height: 48px;
-  padding: 0;
-  border-radius: 8px;
-  background: var(--rail-2);
-  color: white;
-}
-
-.team-button.active {
-  background: var(--teal);
-}
-
 .channel-sidebar {
   background: var(--sidebar-bg);
   color: var(--sidebar-ink);
@@ -314,16 +288,6 @@ textarea {
   font-size: 18px;
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.admin-title-button {
-  flex: 0 0 auto;
-  min-height: 30px;
-  padding: 0 10px;
-  background: rgba(255,255,255,0.08);
-  border: 1px solid rgba(255,255,255,0.22);
-  color: var(--sidebar-ink);
-  font-size: 12px;
 }
 
 .profile-chip {
@@ -1876,9 +1840,6 @@ textarea {
     display: flex;
     flex-direction: column;
   }
-  .team-rail {
-    display: none;
-  }
   .channel-sidebar {
     order: 1;
     min-height: auto;
@@ -1895,10 +1856,6 @@ textarea {
   }
   .sidebar-head h1 {
     font-size: 15px;
-  }
-  .admin-title-button {
-    min-height: 28px;
-    padding: 0 8px;
   }
   .profile-chip {
     width: auto;
@@ -2315,7 +2272,6 @@ textarea {
   --sidebar-muted: #aaa4bd;
   --lilac: #a78bfa;
   --lagoon: #39d0c3;
-  --ember: #ff8a72;
   font-family: "Avenir Next", Avenir, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -2354,7 +2310,7 @@ h1, h2, h3, h4, .post-author, .channel-row, button {
   font-family: "Trebuchet MS", "Avenir Next", ui-rounded, system-ui, sans-serif;
 }
 
-button, .icon-button, input, textarea, select {
+button, input, textarea, select {
   border-radius: 12px;
 }
 
@@ -2392,25 +2348,13 @@ button, .icon-button, input, textarea, select {
   letter-spacing: -0.035em;
 }
 
-.admin-title-badge {
-  padding: 5px 8px;
-  border: 1px solid color-mix(in srgb, var(--lilac) 44%, transparent);
-  border-radius: 999px;
-  color: #d9ceff;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-}
-
 .profile-chip {
   border: 0;
   border-radius: 15px;
   background: rgba(255,255,255,.055);
 }
 
-.profile-chip-avatar,
-.team-button.active {
+.profile-chip-avatar {
   background: linear-gradient(135deg, var(--lilac), var(--lagoon));
   box-shadow: 0 0 0 3px rgba(167,139,250,.13), 0 0 26px rgba(57,208,195,.12);
 }
@@ -2567,7 +2511,6 @@ body.admin-mode .chat-header { box-shadow: inset 0 2px color-mix(in srgb, var(--
   .app-shell, .app-shell.panel-open, .app-shell.sidebar-closed, .app-shell.sidebar-closed.panel-open { display: flex; }
   .app-shell.sidebar-closed .channel-sidebar { display: block; }
   .channel-drawer-toggle { display: none; }
-  .admin-title-badge { display: none; }
   .admin-mode-toggle { min-width: 38px; width: 38px; padding: 0; justify-content: center; }
   .admin-mode-dot {
     width: 22px;
@@ -3311,7 +3254,7 @@ function shouldReloadForSocket(message) {
   if (['channel_created', 'channel_deleted'].includes(message.event)) {
     return true;
   }
-  if (['channel_updated', 'channel_deleted', 'user_added', 'user_removed'].includes(message.event)) {
+  if (['channel_updated', 'user_added', 'user_removed'].includes(message.event)) {
     return channelId === state.activeChannelId;
   }
   return false;
@@ -3424,10 +3367,6 @@ function directChannelLabel(channel) {
     return participants.map((user) => '@' + user.username).join(', ');
   }
   return 'Group DM';
-}
-
-function directChannelForUser(userId) {
-  return state.channels.find((channel) => channel.type === 'D' && directChannelUsers(channel).some((user) => user.id === userId)) || null;
 }
 
 function botIndicatorKey(channelId, userId) {
@@ -3598,22 +3537,6 @@ function openDirectPanel() {
   state.directMessageError = '';
   state.emojiPickerOpen = false;
   renderApp();
-}
-
-function renderTeamRail() {
-  const rail = el('nav', { class: 'team-rail', 'aria-label': 'Teams' });
-  for (const team of state.teams) {
-    rail.append(el('button', { class: 'team-button ' + (team.id === state.activeTeamId ? 'active' : ''), title: team.display_name, text: team.display_name.slice(0, 2).toUpperCase(), onclick: async () => {
-      state.activeTeamId = team.id;
-      state.activeChannelId = '';
-      await loadData();
-      renderApp();
-    }}));
-  }
-  if (isAdminMode()) {
-    rail.append(el('button', { class: 'rail-button', title: 'System console', 'aria-label': 'System console', text: '⚙', onclick: () => openPanel('system') }));
-  }
-  return rail;
 }
 
 function renderSidebar() {
@@ -4845,9 +4768,11 @@ function renderDirectMessages() {
   const directChannels = state.channels
     .filter((channel) => channel.type === 'D' || channel.type === 'G')
     .filter((channel) => matchesTerm([channelLabel(channel), ...directChannelUsers(channel).map((user) => user.username)]));
+  // People who already share a one-to-one conversation are listed under it instead.
+  const directPeerIds = new Set(state.channels.filter((channel) => channel.type === 'D').flatMap((channel) => directChannelUsers(channel).map((user) => user.id)));
   const people = state.users
     .filter((user) => user.id !== state.me.id && user.delete_at === 0)
-    .filter((user) => directChannelForUser(user.id) === null)
+    .filter((user) => !directPeerIds.has(user.id))
     .filter((user) => matchesTerm([user.username, user.nickname, user.first_name, user.last_name, user.position, user.bot_description]))
     .sort((a, b) => a.username.localeCompare(b.username));
   const box = el('div', { class: 'section' }, [
@@ -4879,7 +4804,7 @@ function renderDirectMessages() {
         label: channelLabel(channel),
         meta: channel.type === 'G' ? users.length + ' people' : user?.is_bot ? 'Bot account' : 'Direct message',
         avatarUserId: user?.id || state.me.id,
-        actionLabel: channel.id === state.activeChannelId ? 'Open' : 'Open',
+        actionLabel: 'Open',
         onclick: () => selectChannel(channel.id)
       }));
     }
@@ -4894,13 +4819,12 @@ function renderDirectMessages() {
   box.append(el('div', { class: 'channel-group', text: 'People' }));
   const peopleList = el('div', { class: 'dm-list' });
   for (const user of people) {
-    const existingDirect = directChannelForUser(user.id);
     peopleList.append(renderDmPerson({
       label: '@' + user.username,
       meta: (user.is_bot ? 'Bot account' : userDisplayName(user)) + (user.position ? ' · ' + user.position : ''),
       avatarUserId: user.id,
-      actionLabel: existingDirect ? 'Open' : 'Message',
-      onclick: existingDirect ? () => selectChannel(existingDirect.id) : () => startDirectMessage(user.id)
+      actionLabel: 'Message',
+      onclick: () => startDirectMessage(user.id)
     }));
   }
   box.append(peopleList);
@@ -5304,7 +5228,7 @@ async function cleanupTestArtifacts(dryRun) {
       }
     });
     state.cleanupResult = result;
-    setPanelFeedback('admin', dryRun ? 'success' : 'success', dryRun ? 'Cleanup preview ready.' : 'Test artifacts cleaned.');
+    setPanelFeedback('admin', 'success', dryRun ? 'Cleanup preview ready.' : 'Test artifacts cleaned.');
     await loadAdminData();
     renderApp();
   } catch (error) {

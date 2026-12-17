@@ -88,11 +88,6 @@ export function parseTrustedProxies(configuration: string): TrustedProxies {
 }
 
 /**
- * A fixed-window counter shared through Redis, as a HiveCommon `RateLimitStore`: `limit` events
- * per key per window, counted by one atomic script. Keys hold a digest, never the raw key.
- * Throws when Redis does; the caller decides the fallback.
- */
-/**
  * The budget key for a client address. An IPv4 address is its own key. IPv6 clients are grouped
  * by /64, because one host usually holds a whole /64 and would otherwise get a fresh budget for
  * every address it picks.
@@ -106,6 +101,11 @@ export function upgradeSourceKey(request: { peer: string | null | undefined; for
   return clientAddressKey(resolveClientAddress({ peer: request.peer, forwardedFor: request.forwardedFor, trusted }).address);
 }
 
+/**
+ * A fixed-window counter shared through Redis, as a HiveCommon `RateLimitStore`: `limit` events
+ * per key per window, counted by one atomic script. Keys hold a digest, never the raw key.
+ * Throws when Redis does; the caller decides the fallback.
+ */
 export function createRedisRateLimitStore(options: { client: RedisEval; kind: CounterKind; limit: number; windowMs?: number }): RateLimitStore {
   const windowMs = options.windowMs ?? WINDOW_MS;
   return {
