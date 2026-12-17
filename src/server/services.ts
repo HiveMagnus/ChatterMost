@@ -1985,13 +1985,12 @@ function createChannelMember(channelId: string, userId: string, roles: string, t
 function activeChannelIdsForUser(state: Readonly<StoreState>, userId: string): Set<string> {
   const user = state.users.find((candidate) => candidate.id === userId && candidate.deleteAt === 0);
   if (user === undefined) return new Set();
-  const activeTeams = state.teams.filter((team) => team.deleteAt === 0);
+  const activeTeams = new Set(state.teams.filter((team) => team.deleteAt === 0).map((team) => team.id));
   const activeTeamIds = isAdmin(user)
-    ? new Set(activeTeams.map((team) => team.id))
+    ? activeTeams
     : new Set(
         state.teamMembers
-          .filter((member) => member.userId === userId && member.deleteAt === 0)
-          .filter((member) => activeTeams.some((team) => team.id === member.teamId))
+          .filter((member) => member.userId === userId && member.deleteAt === 0 && activeTeams.has(member.teamId))
           .map((member) => member.teamId)
       );
   const activeChannelIds = new Set(
@@ -2010,6 +2009,63 @@ function activeChannelIdsForUser(state: Readonly<StoreState>, userId: string): S
       .filter((member) => member.userId === userId && activeChannelIds.has(member.channelId))
       .map((member) => member.channelId)
   );
+}
+
+/** Whether a user is among those a WebSocket broadcast addresses, before any channel or team scope. */
+type AudienceTest = (userId: string) => boolean;
+
+function isAddressedTo(userId: string, broadcast: WebSocketBroadcast): boolean {
+  if (broadcast.omit_users?.includes(userId)) return false;
+  if (broadcast.user_id !== undefined && broadcast.user_id !== userId) return false;
+  if (broadcast.user_ids !== undefined && !broadcast.user_ids.includes(userId)) return false;
+  return true;
+}
+
+/**
+ * The users a channel broadcast reaches, decided once per broadcast: for each user exactly
+ * `activeChannelIdsForUser(state, userId).has(channelId)`, without rebuilding that set per user.
+ */
+function channelAudience(state: Readonly<StoreState>, channelId: string): AudienceTest {
+  const channels = state.channels.filter((channel) => channel.id === channelId && channel.deleteAt === 0);
+  if (channels.length === 0) return () => false;
+  const memberIds = new Set<string>();
+  for (const member of state.channelMembers) if (member.channelId === channelId) memberIds.add(member.userId);
+  // The first active account with each ID, as `find` would pick it.
+  const users = new Map<string, UserRecord>();
+  for (const user of state.users) if (user.deleteAt === 0 && memberIds.has(user.id) && !users.has(user.id)) users.set(user.id, user);
+  // A direct or group conversation needs no team; a team channel needs an active team the user
+  // belongs to (any active team for a system admin).
+  const teamless = channels.some((channel) => channel.type === 'D' || channel.type === 'G');
+  const activeTeams = new Set(state.teams.filter((team) => team.deleteAt === 0).map((team) => team.id));
+  const channelTeams = new Set(channels.filter((channel) => channel.teamId.length > 0 && activeTeams.has(channel.teamId)).map((channel) => channel.teamId));
+  const teamMemberIds = new Set<string>();
+  if (!teamless) {
+    for (const member of state.teamMembers) if (member.deleteAt === 0 && channelTeams.has(member.teamId)) teamMemberIds.add(member.userId);
+  }
+  return (userId) => {
+    const user = users.get(userId);
+    if (user === undefined) return false;
+    if (teamless) return true;
+    if (channelTeams.size === 0) return false;
+    return isAdmin(user) || teamMemberIds.has(userId);
+  };
+}
+
+/** The users a team broadcast reaches: the team's active members. */
+function teamAudience(state: Readonly<StoreState>, teamId: string): AudienceTest {
+  const memberIds = new Set<string>();
+  for (const member of state.teamMembers) if (member.teamId === teamId && member.deleteAt === 0) memberIds.add(member.userId);
+  return (userId) => memberIds.has(userId);
+}
+
+/**
+ * A WebSocket event frame for any `seq`, serialised once: byte for byte
+ * `JSON.stringify({ event, data, broadcast, seq })`, since `seq` is its last field.
+ */
+function eventFrame(event: string, data: JsonRecord, broadcast: WebSocketBroadcast): (seq: number) => string {
+  const template = JSON.stringify({ event, data, broadcast, seq: 0 } satisfies WebSocketEventEnvelope);
+  const prefix = template.slice(0, -'0}'.length);
+  return (seq) => `${prefix}${seq}}`;
 }
 
 /**
@@ -4159,15 +4215,32 @@ export class WebSocketHub {
   }
 
   public async broadcast(event: string, data: JsonRecord, broadcast: WebSocketBroadcast): Promise<void> {
+    // Resolved once per broadcast, on first use, rather than once per connection: the channel or
+    // team membership test and the serialised event (only `seq` differs between connections).
+    let inScope: AudienceTest | undefined;
+    let frame: ((seq: number) => string) | undefined;
     for (const connection of this.connections.values()) {
       if (!this.isAuthorized(connection)) {
         // A connection must not outlive its credential: nothing is delivered after sign-out.
         this.expire(connection);
         continue;
       }
-      if (this.shouldReceive(connection, broadcast)) {
-        this.sendEvent(connection, event, data, broadcast);
+      const userId = connection.userId;
+      if (userId === null || !isAddressedTo(userId, broadcast)) {
+        continue;
       }
+      if (broadcast.channel_id !== undefined && broadcast.channel_id.length > 0) {
+        const channelId = broadcast.channel_id;
+        inScope ??= this.store.read((state) => channelAudience(state, channelId));
+        if (!inScope(userId)) continue;
+      } else if (broadcast.team_id !== undefined && broadcast.team_id.length > 0) {
+        const teamId = broadcast.team_id;
+        inScope ??= this.store.read((state) => teamAudience(state, teamId));
+        if (!inScope(userId)) continue;
+      }
+      const seq = connection.eventSeq++;
+      frame ??= eventFrame(event, data, broadcast);
+      this.send(connection, frame(seq));
     }
   }
 
@@ -4175,38 +4248,9 @@ export class WebSocketHub {
     return [...this.connections.values()].map((connection) => connection.userId).filter((userId): userId is string => userId !== null);
   }
 
-  private shouldReceive(connection: HubConnection, broadcast: WebSocketBroadcast): boolean {
-    if (connection.userId === null) {
-      return false;
-    }
-    if (broadcast.omit_users?.includes(connection.userId)) {
-      return false;
-    }
-    if (broadcast.user_id !== undefined && broadcast.user_id !== connection.userId) {
-      return false;
-    }
-    if (broadcast.user_ids !== undefined && !broadcast.user_ids.includes(connection.userId)) {
-      return false;
-    }
-    if (broadcast.channel_id !== undefined && broadcast.channel_id.length > 0) {
-      return this.store.read((state) => activeChannelIdsForUser(state, connection.userId ?? '').has(broadcast.channel_id ?? ''));
-    }
-    if (broadcast.team_id !== undefined && broadcast.team_id.length > 0) {
-      return this.store.read((state) => state.teamMembers.some((member) => member.teamId === broadcast.team_id && member.userId === connection.userId && member.deleteAt === 0));
-    }
-    return true;
-  }
-
-  private sendEvent(connection: HubConnection, event: string, data: JsonRecord, broadcast: WebSocketBroadcast = { user_id: connection.userId ?? '' }): void {
-    this.send(
-      connection,
-      JSON.stringify({
-        event,
-        data,
-        broadcast,
-        seq: connection.eventSeq++
-      } satisfies WebSocketEventEnvelope)
-    );
+  private sendEvent(connection: HubConnection, event: string, data: JsonRecord): void {
+    const seq = connection.eventSeq++;
+    this.send(connection, eventFrame(event, data, { user_id: connection.userId ?? '' })(seq));
   }
 
   private sendResponse(connection: HubConnection, frame: WebSocketResponseFrame): void {
