@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { WebSocketBroadcast } from '../../src/shared/mattermost.js';
 import type { ChannelMemberRecord, ChannelRecord, StoreState, TeamMemberRecord, TeamRecord, UserRecord } from '../../src/server/domain.js';
-import { isAdmin, WebSocketHub } from '../../src/server/services.js';
+import { isAdmin, StatusService, WebSocketHub } from '../../src/server/services.js';
 import { createEmptyState, type StateStore } from '../../src/server/store.js';
 
 /** Who received a broadcast before fan-out resolved its audience once per broadcast: this rule, per connection. */
@@ -117,5 +117,20 @@ describe('WebSocket fan-out', () => {
       JSON.stringify({ event: 'typing', data: { user_id: 'user-2' }, broadcast: { user_id: 'user-1' }, seq: Number.MAX_SAFE_INTEGER }),
       JSON.stringify({ event: 'typing', data: { user_id: 'user-2' }, broadcast: { user_id: 'user-1' }, seq: Number.MAX_SAFE_INTEGER + 1 })
     ]);
+  });
+
+  it('reports statuses by ID in order, the first stored one per user, offline otherwise', () => {
+    const state = createEmptyState();
+    state.statuses = [
+      { user_id: 'user-1', status: 'online', manual: false, last_activity_at: 5 },
+      { user_id: 'user-2', status: 'dnd', manual: true, last_activity_at: 6 },
+      { user_id: 'user-1', status: 'away', manual: true, last_activity_at: 7 }
+    ];
+    const store = { read: (reader: (value: StoreState) => unknown) => reader(state), incrementMetric: () => undefined } as unknown as StateStore;
+    const statuses = new StatusService(store, new WebSocketHub(store));
+    const ids = ['user-3', 'user-1', 'user-2', 'user-1'];
+    expect(statuses.byIds(ids)).toEqual(ids.map((id) => statuses.get(id)));
+    expect(statuses.byIds(ids).map((status) => status.status)).toEqual(['offline', 'online', 'dnd', 'online']);
+    expect(statuses.byIds([])).toEqual([]);
   });
 });

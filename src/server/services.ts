@@ -3302,8 +3302,15 @@ export class StatusService {
     return status;
   }
 
+  /** As `get` for each ID, from one pass over the stored statuses instead of one scan per ID. */
   public byIds(userIds: string[]): MattermostUserStatus[] {
-    return userIds.map((id) => this.get(id));
+    if (userIds.length === 0) return [];
+    const stored = this.store.read((state) => {
+      const byUser = new Map<string, MattermostUserStatus>();
+      for (const status of state.statuses) if (!byUser.has(status.user_id)) byUser.set(status.user_id, status);
+      return byUser;
+    });
+    return userIds.map((id) => stored.get(id) ?? { user_id: id, status: 'offline', manual: false, last_activity_at: 0 });
   }
 
   public async set(userId: string, status: MattermostUserStatus['status'], manual: boolean): Promise<MattermostUserStatus> {
