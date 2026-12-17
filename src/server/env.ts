@@ -185,13 +185,6 @@ export function assertPrivateEnvFile(envFile: string): void {
   }
 }
 
-export function redactSecret(value: string): string {
-  if (value.length <= 8) {
-    return '<redacted>';
-  }
-  return `${value.slice(0, 4)}...${value.slice(-4)}`;
-}
-
 function parseEnvFile(envFile: string): Record<string, string> {
   if (!existsSync(envFile)) {
     return {};
