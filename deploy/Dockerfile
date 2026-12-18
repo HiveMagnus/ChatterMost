@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-ARG RUNTIME_IMAGE=ghcr.io/hivemagnus/hive-node-runtime:26.15.0-1@sha256:c552e2e4c18ebaffe176d2baf6e1fc8165b8e327161f5595949b374f764b10c5
+ARG RUNTIME_IMAGE=ghcr.io/hivemagnus/hive-node-runtime:26.15.1-1@sha256:14e2fc452bcad0b0a343da1286384710b0046c3911e6e09202ff632e410ef2cc
 ARG PRISMA_IMAGE=ghcr.io/hivemagnus/hive-prisma-engines:6.19.3-1@sha256:76469981d2b4e6d7a5400267cf1cbaf3490c4249a9a78f503cc1f08eaa616c70
 FROM ${PRISMA_IMAGE} AS engines
 FROM node:24.22.3-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS base
