@@ -23,23 +23,32 @@ REPOSITORY = 'HiveMagnus/ChatterMost'
 VERSION = re.compile(r'^0\.(?:[2-9]|[1-9][0-9]+)\.[0-9]+$')
 
 
-# The four supported historical bundles use the same two immutable images.
-# The current manager keeps the security rebuilds even on application rollback.
+# Keep both prior infrastructure pairs for verified installations and recovery.
+# The current manager normally keeps the latest pair during application rollback.
 LEGACY_SUPPORT = (
     'postgres:16-alpine@sha256:0cefaabd882e42bcb2a2f3dc56d3ce4770560ba62fd7f197f1a2e008fd5731ab',
     'redis:7.4-alpine@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f',
 )
-SUPPORT = (
+SUPPORT_0143 = (
     'ghcr.io/hivemagnus/chattermost-postgres@sha256:4b62782be9f6eb7b5bf69e47902a5adb29b47df4de1498122024cafbe7f07e93',
     'ghcr.io/hivemagnus/chattermost-redis@sha256:aefa48a1792f20ad73326b91bc63f8a2ce9251e216054de0db9b2da0d84fbd46',
 )
 
+SUPPORT = (
+    'ghcr.io/hivemagnus/chattermost-postgres@sha256:7c1b7d8437f8b382bc7ff271037a92dc5298cd0bb0008e3a610809790bd12c97',
+    'ghcr.io/hivemagnus/chattermost-redis@sha256:46bba4fe99ab5aa41673c043f0ef31a3cfc7a3cb2221e68557ea6e9dad7910f6',
+)
+REVIEWED_SUPPORT = (LEGACY_SUPPORT, SUPPORT_0143, SUPPORT)
+
 
 def support_images(data):
     pair = (data.get('postgres_image'), data.get('redis_image'))
-    if data.get('postgres_major') != 16 or pair not in (LEGACY_SUPPORT, SUPPORT):
+    if data.get('postgres_major') != 16 or pair not in REVIEWED_SUPPORT:
         raise RuntimeError('Unreviewed database or Redis image pair')
-    if pair == LEGACY_SUPPORT and tuple(map(int, data['version'].split('.'))) >= (0, 14, 3):
+    version = tuple(map(int, data['version'].split('.')))
+    if version >= (0, 14, 4) and pair != SUPPORT:
+        raise RuntimeError('Current release requires the latest reviewed support images')
+    if version == (0, 14, 3) and pair == LEGACY_SUPPORT:
         raise RuntimeError('Current release cannot select legacy support images')
     return SUPPORT
 
@@ -149,7 +158,7 @@ def metadata(directory):
 def activate_files(root, release, *, support=SUPPORT):
     config = json.loads((root / 'installation.json').read_text())
     data = metadata(release)
-    if support not in (LEGACY_SUPPORT, SUPPORT):
+    if support not in REVIEWED_SUPPORT:
         raise RuntimeError('Unreviewed support recovery images')
     private_write(root / 'compose.yaml', (release / 'compose.yaml').read_text())
     values = {
@@ -621,7 +630,7 @@ def switch_release(root, version, rollback=False):
             raise RuntimeError('Unable to pull the verified release image; existing installation is unchanged')
     selected = dict(line.split('=', 1) for line in (root / 'compose.env').read_text().splitlines() if '=' in line)
     previous = (selected.get('POSTGRES_IMAGE'), selected.get('REDIS_IMAGE'))
-    if previous not in (LEGACY_SUPPORT, SUPPORT):
+    if previous not in REVIEWED_SUPPORT:
         raise RuntimeError('Unreviewed current support images')
     pending = {'kind': 'rollback' if rollback else 'upgrade', 'old_state': state, 'target': version,
                'phase': 'prepared', 'previous_support': previous}
