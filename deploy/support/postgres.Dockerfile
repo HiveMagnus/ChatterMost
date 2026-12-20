@@ -4,7 +4,8 @@ FROM mirror.gcr.io/library/postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3b
 # docker-enforce-initdb.sh is a symlink to docker-ensure-initdb.sh.
 RUN set -eu; \
     test "$PG_VERSION" = 16.16; \
-    apk add --no-cache su-exec=0.3-r0; \
+    apk add --no-cache --upgrade \
+        busybox=1.38.0-r13 busybox-binsh=1.38.0-r13 ssl_client=1.38.0-r13 su-exec=0.3-r0; \
     for file in /usr/local/bin/docker-entrypoint.sh /usr/local/bin/docker-ensure-initdb.sh; do \
         test "$(grep -c 'exec gosu postgres ' "$file")" = 1; \
         sed -i 's@exec gosu postgres @exec /sbin/su-exec postgres @' "$file"; \
