@@ -15,6 +15,11 @@ publish a new version only for an intentional distribution change. Client and
 Hermes instructions live in the [client guide](clients.md),
 [Hermes guide](hermes-compatibility.md) and [agent runbook](../AGENTS.md#installation-runbook-for-agents).
 
+## Changes in 0.14.4
+
+- Rebuild the application and migrator on the patched Wolfi runtime for CVE-2026-136270.
+- Update BusyBox in the standalone PostgreSQL 16.16 and Redis 7.4.12 images for CVE-2026-124747 and related Alpine advisories. The manager keeps the updated support images during application rollback. No database migration was added.
+
 ## Changes in 0.14.3
 
 - Refresh the standalone PostgreSQL 16 and Redis 7.4 images. The 0.14.3 manager keeps both patched images during application rollback. Use a verified backup before upgrading.
@@ -727,8 +732,8 @@ database migration was added. Publication does not alter an installed release.
 
 | Artifact | Meaning |
 | --- | --- |
-| `ghcr.io/hivemagnus/chattermost:0.14.3` | Multi-architecture application image |
-| `ghcr.io/hivemagnus/chattermost-migrator:0.14.3` | Matching one-off migrator |
+| `ghcr.io/hivemagnus/chattermost:0.14.4` | Multi-architecture application image |
+| `ghcr.io/hivemagnus/chattermost-migrator:0.14.4` | Matching one-off migrator |
 | `VERSION-amd64`, `VERSION-arm64` image tags | Native build outputs; may exist before all release checks finish |
 | `chattermost-VERSION.tar.gz` | Allowlisted bundle: manager, Compose, manifest, installation README, Apache license and notice |
 | `release.json` | Exact app/migrator/infrastructure digests, source revision, schema/lineage, platforms and permitted upgrade sources |
@@ -736,7 +741,7 @@ database migration was added. Publication does not alter an installed release.
 | `scan-*.json`, `lifecycle-proof-*.json` | Filtered vulnerability findings and sanitized native lifecycle evidence |
 
 Install a completed [GitHub release](https://github.com/HiveMagnus/ChatterMost/releases),
-not a candidate architecture tag. The 0.14.3 lifecycle covers upgrades from 0.14.2, 0.14.0, 0.13.2 and the 0.9.0 stepping stone. The application has one writer
+not a candidate architecture tag. The 0.14.4 lifecycle covers upgrades from 0.14.3, 0.14.2, 0.13.2 and the 0.9.0 stepping stone. The application has one writer
 and local WebSocket fanout. Both supported Linux architectures execute on native
 CI runners; there is no claim of emulated execution as native proof.
 
@@ -785,8 +790,8 @@ ones retroactively. See [GitHub's immutability documentation](https://docs.githu
    browser login and actual WebSocket event delivery on both architectures.
    Source backups use the new manager's CLI; posts and attachments written after
    upgrading must survive compatible rollback and target-backup restoration too.
-5. Inspect infrastructure digests as well as application changes. The 0.14.3
-   manager recognizes exactly the historical and patched support image pairs.
+5. Inspect infrastructure digests as well as application changes. The 0.14.4
+   manager recognizes the exact historical and patched support image pairs.
    Review the running digests after upgrade, rollback and restore. Test each
    future change against retained volumes and refuse unknown pairs. PostgreSQL
    major upgrades require a separate migration plan.
@@ -804,8 +809,8 @@ ones retroactively. See [GitHub's immutability documentation](https://docs.githu
 The release workflow first runs the reusable repository CI gates, then a read-only
 preflight job validates the upgrade policy and refuses an already published version
 before anything is built or pushed. Native AMD64 and ARM64 jobs build/load
-and exercise the app/migrator, scan fixable HIGH/CRITICAL
-findings, then push native images with SBOM and maximum provenance. For lifecycle
+and exercise the app and migrator, reject HIGH or CRITICAL findings,
+then push native images with SBOM and maximum provenance. For lifecycle
 releases, separate native lifecycle jobs with a read-only token and no registry login
 test every declared published source against the pushed candidate digests,
 including a native browser. Their tests get no token: the release metadata of each
@@ -823,7 +828,7 @@ these are separate surfaces. The workflow explicitly sets `sbom: true` and
 attestations. Build arguments appear in maximum provenance, so they must never
 contain secrets. See [Docker's attestation documentation](https://docs.docker.com/build/ci/github-actions/attestations/).
 
-Scan JSON is filtered to fixed HIGH/CRITICAL findings by this workflow. A passing
+The workflow reports HIGH and CRITICAL findings, including findings that have no published fix. A passing
 scan is not a claim of zero total vulnerabilities, nor a promise that an old
 immutable image stays current as advisory databases change. Dependency CI also
 runs `npm audit --audit-level=moderate`. Remediation needs a new version and the
@@ -835,7 +840,7 @@ A successful push is not installation proof. Dispatch the public verification
 workflow for the exact completed release:
 
 ```bash
-gh workflow run verify-public-release.yml --ref main -f version=0.14.3
+gh workflow run verify-public-release.yml --ref main -f version=0.14.4
 ```
 
 Substitute the newly published version. Check both native fresh-install jobs,

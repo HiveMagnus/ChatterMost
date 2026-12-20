@@ -117,7 +117,13 @@ class ManagerTests(unittest.TestCase):
         pg, redis = module['LEGACY_SUPPORT']
         legacy = dict(current, version='0.14.2', postgres_image=pg, redis_image=redis)
         self.assertEqual(module['support_images'](legacy), module['support_images'](current))
+        prior_pg, prior_redis = module['SUPPORT_0143']
+        patched = dict(current, version='0.14.3', postgres_image=prior_pg, redis_image=prior_redis)
+        self.assertEqual(module['support_images'](patched), module['SUPPORT'])
         for invalid in [dict(current, postgres_image=pg, redis_image=redis),
+                        dict(current, postgres_image=prior_pg, redis_image=prior_redis),
+                        dict(patched, postgres_image=pg, redis_image=prior_redis),
+                        dict(current, postgres_image=prior_pg),
                         dict(legacy, postgres_major=17), dict(legacy, postgres_image='postgres:16'),
                         dict(legacy, redis_image=current['redis_image']),
                         dict(current, redis_image=redis), dict(current, postgres_image=pg)]:
