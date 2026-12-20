@@ -37,14 +37,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - name: Test exact native image with no checkout in build context
+      - name: Test exact native image with only support files in the build context
         run: |
           version=$(cat "deploy/support/$SERVICE.version")
           docker build --provenance=false --tag support:tested \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.version=$version" \
-            - < "deploy/support/$SERVICE.Dockerfile"
+            --file "deploy/support/$SERVICE.Dockerfile" deploy/support
           test "$(docker image inspect support:tested --format '{{.Architecture}}')" = "$ARCH"
           bash deploy/support/test.sh "$SERVICE" support:tested
           docker save support:tested > image.tar
