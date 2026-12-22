@@ -2536,7 +2536,7 @@ body.admin-mode .chat-header { box-shadow: inset 0 2px color-mix(in srgb, var(--
   .post-list { width: 100%; padding: 12px 10px 112px; }
   .post { grid-template-columns: 36px minmax(0, 1fr); padding: 7px 40px 7px 7px; }
   .avatar { width: 36px; height: 36px; border-radius: 12px; }
-  .composer { width: auto; margin: 0; border-width: 1px 0 0; border-radius: 0; }
+  .composer { width: auto; max-width: none; margin: 0; border-width: 1px 0 0; border-radius: 0; }
   .app-shell.panel-open .side-panel { width: 100vw; }
 }
 

@@ -57,6 +57,12 @@ test('invited user joins a public Test channel on desktop and iPhone', async ({ 
   await expect(page.getByRole('button', { name: 'System', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: `+ #${channelName}` }).click();
   await expect(page.getByRole('heading', { name: `#${channelName}` })).toBeVisible();
+  const pane = await page.locator('.chat-pane').boundingBox();
+  const desktopComposer = await page.locator('.composer').boundingBox();
+  if (!pane || !desktopComposer) throw new Error('missing chat layout');
+  const inset = desktopComposer.x - pane.x;
+  expect(inset).toBeGreaterThan(0);
+  expect(inset).toBeCloseTo(pane.width - desktopComposer.width - inset, 0);
   await page.getByLabel('Message').fill('Testotron desktop check-in');
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByText('Testotron desktop check-in')).toBeVisible();
@@ -74,6 +80,9 @@ test('invited user joins a public Test channel on desktop and iPhone', async ({ 
   await expect(mobilePage.getByTestId('post-list')).toBeVisible();
   await expect(mobilePage.getByRole('button', { name: 'System', exact: true })).toHaveCount(0);
   await expect(mobilePage.locator('.composer')).toHaveCSS('position', 'fixed');
+  const mobileComposer = await mobilePage.locator('.composer').boundingBox();
+  expect(mobileComposer?.x).toBe(0);
+  expect(mobileComposer?.width).toBe(mobilePage.viewportSize()?.width);
   await expect(mobilePage.locator('.file-picker [data-icon="paperclip"] svg')).toBeVisible();
   await expect(mobilePage.locator('.emoji-picker [data-icon="smile"] svg')).toBeVisible();
   await mobilePage.getByLabel('Channel').selectOption({ label: `#${channelName}` });
