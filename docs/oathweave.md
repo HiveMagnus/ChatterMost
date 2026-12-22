@@ -76,6 +76,52 @@ container probes use the configured port, verified HTTPS and WSS, and native
 login credentials. Existing standalone HTTP behind an HTTPS edge remains the
 default when both TLS references are unset.
 
+## Standalone native browser sign-in
+
+A standalone ChatterMost website or desktop web view can use **Continue with
+Oathweave**. This is an optional OpenID Connect authorization-code flow through
+a separate [HiveXUI authorization portal](https://github.com/HiveMagnus/HiveXUI).
+Mobile bearer sessions, password sign-in, bots and personal tokens continue to
+work independently. A linked Agent server continues to use the Ops sign-in flow.
+
+1. Configure the verified HTTPS issuer, JWKS, userinfo and identity links above.
+   Use the exact Oathweave issuer and subject and the existing active user's
+   26-character local ID. Each local ID may appear only once when native SSO
+   is enabled. Resolve collisions before starting. Never link by matching email,
+   display name, password or invite. This flow does not provision accounts.
+2. Register a separate public browser client in Oathweave, for example
+   `hivexui-native-chat`, with audience `chattermost`, permission
+   `chattermost:session`, scopes `openid profile`, and the exact redirect
+   `https://chat.example.test/api/v4/auth/oathweave/callback`. Use your own
+   standalone HTTPS origin in place of the example. Do not reuse a portal
+   client or its origin. The token URL must be the trusted issuer's code
+   exchange endpoint. No client secret belongs in the browser.
+3. Set all three options in the protected server environment. Leaving all
+   unset disables the feature. An incomplete configuration fails at startup.
+
+```dotenv
+OATHWEAVE_NATIVE_CLIENT_ID=hivexui-native-chat
+OATHWEAVE_NATIVE_AUTHORIZATION_URL=https://identity.example.test/auth/authorize
+OATHWEAVE_NATIVE_TOKEN_URL=https://identity.example.test/api/oathweave/oauth/token
+```
+
+The login form checks `GET /api/v4/sso/providers` and starts an attempt with a
+same-origin `POST /api/v4/auth/oathweave/start`. The server holds the S256 PKCE
+verifier and nonce for at most five minutes. A separate Secure HttpOnly cookie
+binds the browser. The callback consumes that attempt once and checks state,
+issuer, signature, client, nonce, subject, session and access-token hash. Reuse,
+refusal or an unavailable identity service returns to login. Restarting the
+service cancels pending sign-ins. Exclude callback query strings from proxy
+logs, analytics and traces. Never record the authorization code or cookies.
+
+The validated access token goes through the existing account link and encrypted
+session checks. Only an HttpOnly session cookie is issued. **Log out** ends
+the local chat session. To sign out of Oathweave as well, end the issuer
+session. To revoke access, remove the link, revoke sessions or disable the
+account. Disable discovery by removing the three settings and restarting.
+Revoke already issued sessions separately. Check password recovery before
+altering identity configuration.
+
 ## Suite health and request IDs
 
 `GET /health/live` and `GET /health/ready` serve the suite health format

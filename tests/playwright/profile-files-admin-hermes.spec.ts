@@ -79,9 +79,10 @@ test('profile image upload/reset and file image preview', async ({ page }) => {
   });
   await expect(page.getByLabel('Selected attachments')).toContainText('upload.png');
   await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.getByAltText('Attachment preview').first()).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Open attachment preview' }).first()).toBeVisible();
-  await expect(page.getByRole('link', { name: /Attachment /u })).toBeHidden();
+  const imagePost = page.getByRole('article').filter({ hasText: 'Image upload' });
+  await expect(imagePost.getByAltText('Attachment preview')).toBeVisible();
+  await expect(imagePost.getByRole('link', { name: 'Open attachment preview' })).toBeVisible();
+  await expect(imagePost.getByRole('link', { name: /Attachment /u })).toHaveCount(0);
 
   await page.getByLabel('Message').fill('Text upload');
   await page.locator('input[type=file][name=files]').setInputFiles({
@@ -96,7 +97,7 @@ test('profile image upload/reset and file image preview', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Files', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Files' })).toBeVisible();
-  await expect(page.locator('.file-row').filter({ hasText: 'Attachment' }).first()).toBeVisible();
+  await expect(page.locator('.file-row').filter({ hasText: 'notes.txt' }).first()).toBeVisible();
 });
 
 test('unauthorized user cannot download a private-channel file', async ({ request }) => {

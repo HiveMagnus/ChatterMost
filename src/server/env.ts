@@ -19,6 +19,9 @@ const EnvSchema = z.object({
   OATHWEAVE_ISSUER: z.preprocess(value=>value===''?undefined:value,z.url().optional()),
   OATHWEAVE_JWKS_URL: z.preprocess(value=>value===''?undefined:value,z.url().optional()),
   OATHWEAVE_USERINFO_URL: z.preprocess(value=>value===''?undefined:value,z.url().optional()),
+  OATHWEAVE_NATIVE_CLIENT_ID: z.preprocess(value => value === '' ? undefined : value, z.string().min(1).optional()),
+  OATHWEAVE_NATIVE_AUTHORIZATION_URL: z.preprocess(value => value === '' ? undefined : value, z.url().optional()),
+  OATHWEAVE_NATIVE_TOKEN_URL: z.preprocess(value => value === '' ? undefined : value, z.url().optional()),
   OATHWEAVE_BROWSER_ORIGINS_JSON: z.string().default('[]'),
   OATHWEAVE_CHAT_IDENTITIES_JSON: z.string().default('[]'),
   // The one audience accepted on Oathweave tokens: chattermost, or chattermost@<serverId> on a suite v4 Agent server.

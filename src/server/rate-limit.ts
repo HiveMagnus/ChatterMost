@@ -47,6 +47,8 @@ const GENERAL_SOURCE_LIMIT = 240;
 // Routes that spend password-hashing work or test a secret share the stricter per-address budget.
 // Sign-in is not among them: it counts failed attempts only (see `SignInThrottle`).
 const CREDENTIAL_ROUTES = new Set([
+  'POST /api/v4/auth/oathweave/start',
+  'GET /api/v4/auth/oathweave/callback',
   'POST /api/v4/users',
   'PUT /api/v4/users/:user_id/password',
   'POST /admin/users/:id/reset-password'

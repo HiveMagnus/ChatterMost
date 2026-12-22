@@ -1,3 +1,4 @@
+import { createNativeSso, SSO_CALLBACK, SSO_COOKIE, SSO_SECONDS } from './native-sso.js';
 import { browserPatchUserSchema as PatchUserSchema, browserChannelCreateSchema as ChannelCreateSchema, browserChannelPatchSchema as ChannelPatchSchema, browserDirectSchema as DirectSchema, browserPostCreateSchema as PostCreateSchema, browserPostPatchSchema as PostPatchSchema, browserPostSearchSchema as PostSearchSchema, browserReactionSchema as ReactionSchema } from "../shared/browser-chat.js";
 import { AuthenticatedRehearsalStore, rehearsalRequestAllowed } from './rehearsal.js';
 import { chatAgentServer, configuredBrowserOrigins, createAuditReaderVerifier } from './oathweave.js';
@@ -280,6 +281,7 @@ export async function createServerApp(env: AppEnv, options: ServerAppOptions = {
     await mkdir(resolveDataPath(env.FILE_STORAGE_PATH), { recursive: true, mode: 0o700 });
     await mkdir(resolveDataPath(env.PROFILE_IMAGE_STORAGE_PATH), { recursive: true, mode: 0o700 });
   }
+  const nativeSso = createNativeSso(env);
   const sourceStore =
     env.STORE_BACKEND === 'postgres' && options.storePath !== null
       ? new PostgresStore(env.DATABASE_URL, env.PREFLIGHT_MODE, { legacyMirrorSeconds: env.LEGACY_STATE_MIRROR_SECONDS })
@@ -426,7 +428,7 @@ export async function createServerApp(env: AppEnv, options: ServerAppOptions = {
   );
   app.get('/api/v4/sso/providers', (c) =>
     c.json({
-      oidc: { enabled: false },
+      oidc: { enabled: Boolean(nativeSso) },
       saml: { enabled: false },
       ldap: { enabled: false }
     })
@@ -572,12 +574,43 @@ export async function createServerApp(env: AppEnv, options: ServerAppOptions = {
     const body = await readJson(c, LoginTypeSchema);
     return c.json(services.auth.loginType(body.login_id));
   });
+  const identityCookie = (result: { token: string; expiresAt: number }, mode: 'native' | 'suite') =>
+    serializeCookie(env.SESSION_COOKIE_NAME, result.token, {
+      httpOnly: true, sameSite: mode === 'native' ? 'lax' : 'strict',
+      secure: mode === 'native' || new URL(env.SERVER_URL).protocol === 'https:',
+      path: '/', maxAge: Math.max(1, Math.floor((result.expiresAt - Date.now()) / 1000))
+    });
+  if (nativeSso) {
+    const bindingCookie = (value: string, maxAge: number) =>
+      serializeCookie(SSO_COOKIE, value, { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge });
+    app.post('/api/v4/auth/oathweave/start', c => {
+      if (c.req.header('origin') !== nativeSso.origin) throw forbidden('Start sign-in from this server');
+      const start = nativeSso.begin(parseCookie(c.req.header('cookie') ?? '')[SSO_COOKIE]);
+      if (!start) return tooManyRequests(c);
+      c.header('Cache-Control', 'no-store');
+      c.header('Set-Cookie', bindingCookie(start.binding, SSO_SECONDS));
+      return c.json({ authorization_url: start.authorization_url });
+    });
+    app.get(SSO_CALLBACK, async c => {
+      c.header('Cache-Control', 'no-store');
+      c.header('Set-Cookie', bindingCookie('', 0));
+      try {
+        const login = await nativeSso.finish(parseCookie(c.req.header('cookie') ?? '')[SSO_COOKIE], new URL(c.req.url).searchParams);
+        const result = await services.sessions.exchangeIdentity(login.access, login.expected);
+        c.header('Set-Cookie', identityCookie(result, 'native'), { append: true });
+        return c.redirect('/', 303);
+      } catch {
+        await services.auditLog.record({ action: 'login.failure', metadata: { reason: 'native_sso_refused' } });
+        return c.redirect('/login?sso=refused', 303);
+      }
+    });
+  }
   app.post('/api/v4/auth/oathweave/session', async (c) => {
     if(!configuredBrowserOrigins(env).includes(c.req.header('origin')??'')) throw forbidden('Browser origin is not allowed');
     const token=/^Bearer\s+(.+)$/iu.exec(c.req.header('authorization')??'')?.[1];
     if(!token)throw unauthorized();
     const result=await services.sessions.exchangeIdentity(token);
-    c.header('Set-Cookie',serializeCookie(env.SESSION_COOKIE_NAME,result.token,{httpOnly:true,sameSite:'strict',secure:new URL(env.SERVER_URL).protocol==='https:',path:'/',maxAge:Math.max(1,Math.floor((result.expiresAt-Date.now())/1000))}));
+    c.header('Set-Cookie', identityCookie(result, 'suite'));
     c.header('Cache-Control','no-store');
     return c.json({user:toMattermostUser(result.user,{includeEmail:true}),expires_at:result.expiresAt});
   });
@@ -2254,10 +2287,11 @@ function secureHeaders(env: AppEnv): MiddlewareHandler {
     apply: 'after',
     contentTypeOptions: 'nosniff',
     frameOptions: 'DENY',
-    referrerPolicy: 'strict-origin-when-cross-origin',
-    headers: () => {
+    referrerPolicy: false,
+    headers: (c) => {
       const serverVersion = env.ALLOW_VERSION_ADVERTISEMENT ? env.COMPATIBILITY_SERVER_VERSION : '0.0.0-compatible';
       return {
+        'Referrer-Policy': c.req.path === SSO_CALLBACK ? 'no-referrer' : 'strict-origin-when-cross-origin',
         'X-Version-Id': serverVersion,
         'X-Mattermost-Version': serverVersion,
         'Mattermost-Server-Version': serverVersion,

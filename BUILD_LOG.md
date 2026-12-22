@@ -1,5 +1,10 @@
 # ChatterMost Build Log
 
+- Standalone native sign-in can use a dedicated Oathweave public client with
+  S256 PKCE, verified identity links and online session checks. Documents add
+  bounded, authenticated PDF and non-macro DOCX downloads. Existing image,
+  text and linked-server protocols remain available.
+
 - Postgres stores posts, edit history, reactions, files, audit and supervision
   events as one `RuntimeEntity` row per element (new expansion-only migration) and
   the rest as the `RuntimeState` document `core`; drafts copy only the elements a

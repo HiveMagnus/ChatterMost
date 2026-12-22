@@ -48,10 +48,10 @@ server credentials.
 | Area | Current behavior |
 | --- | --- |
 | Core chat | Username/email login, teams, channels, DMs/group DMs, posts, threads, reactions, files, profiles, presence and typing have Mattermost-compatible endpoints. |
-| Files | Uploads accept PNG, JPEG, GIF, WebP and plain text, subject to file signatures and size limits. General audio, video, PDF and office-document uploads are not implemented. |
+| Files | Uploads accept PNG, JPEG, GIF, WebP, plain text, PDF and non-macro DOCX. Documents are [download only, up to 10 MiB](privacy.md#files). Audio, video and other Office formats are unsupported. |
 | Desktop | The official desktop shell loads the backend's ChatterMost web interface; it does not provide the upstream web interface or all native-shell integrations. |
 | Mobile notifications | Foreground connected clients receive WebSocket events. Background push is sent through a push proxy when `PUSH_NOTIFICATION_SERVER` is set; see [mobile push](#mobile-push). |
-| Accounts | Invite/admin-created accounts and username/email/password login. SSO discovery reports OIDC, SAML and LDAP disabled. |
+| Accounts | Invite/admin-created accounts and username/email/password login. Standalone web and desktop support [optional Oathweave sign-in](oathweave.md#standalone-native-browser-sign-in). Use existing native login on mobile. SAML and LDAP are disabled. |
 | Extensions | Calls and the upstream server plugin/marketplace runtime are unsupported. Hermes uses a platform plugin on the Hermes host. |
 | Shared file links | Authenticated files work. The unauthenticated public file route remains denied, including when public-link metadata is enabled. |
 
@@ -62,6 +62,24 @@ UI and real WebSocket behavior. These tests are not physical-device/App Store
 certification, and the fixture user agent is not a promise that every app version
 or upstream feature is covered. Record the actual app version and platform when
 checking a deployment or reporting an issue. See [API compatibility](compatibility.md).
+
+## Where to complete each task
+
+The desktop app opens the same native web interface as a standalone browser.
+HiveXUI uses a separate console session and the same ChatterMost channel and
+file permissions. A native invite creates a chat account only. It never grants
+access to Oathweave or the console.
+
+| Task | Standalone web | Desktop shell | Mobile app | HiveXUI chat |
+| --- | --- | --- | --- | --- |
+| Sign in | Password or optional Oathweave | Native login page | Password and device session | Oathweave and chat session exchange |
+| Redeem invite | Signup page | Open the invite in a browser | Open in browser before signing in | One-use invite page |
+| Associate identity | Operator verifies issuer, subject and local ID | Same as web | No linking by email | Explicit mapping or scoped linked Agent identity |
+| System console | Administrator panel | Same as web | Use web | Chat administration |
+| Bots | Hermes panel for admins, bot DMs for members | Same as web | DMs and mentions | Hermes and bots panel, DMs and mentions |
+| Moderation | Admin supervision | Same as web | Use web for administration | Admin supervision |
+| Upload and download | Composer and Files panel | Same as web | Authenticated files API | Composer and authenticated links |
+| Reconnect | Cookie, REST refresh and WebSocket | Same as web | Bearer session and WebSocket sequence | Console session exchange and chat reconnect |
 
 ## Troubleshooting
 

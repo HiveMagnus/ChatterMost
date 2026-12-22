@@ -95,6 +95,12 @@ export function retryingReadFetch(fetchImpl: typeof fetch, policy: RetryPolicy =
   };
 }
 
+export interface ExpectedLogin {
+  clientId: string;
+  subject: string;
+  sessionId: string;
+}
+
 export function createChatIdentity(env: AppEnv) {
   if (!env.OATHWEAVE_ISSUER && !env.OATHWEAVE_JWKS_URL && !env.OATHWEAVE_USERINFO_URL)
     return undefined;
@@ -103,10 +109,13 @@ export function createChatIdentity(env: AppEnv) {
   const links = linksSchema.parse(JSON.parse(env.OATHWEAVE_CHAT_IDENTITIES_JSON));
   const agentServer = chatAgentServer(env.OATHWEAVE_AUDIENCE);
   const seen = new Set<string>();
+  const localUsers = new Set<string>();
   for (const link of links) {
     const id = JSON.stringify([link.issuer, link.subject]);
     if (seen.has(id)) throw new Error('Duplicate identity account link');
+    if (env.OATHWEAVE_NATIVE_CLIENT_ID && localUsers.has(link.localUserId)) throw new Error('Ambiguous native SSO account link');
     seen.add(id);
+    localUsers.add(link.localUserId);
   }
   const verify = createChatVerifier({
     issuer: env.OATHWEAVE_ISSUER,
@@ -118,8 +127,11 @@ export function createChatIdentity(env: AppEnv) {
     .update('chattermost:oathweave:session:v1\0')
     .update(env.COOKIE_SECRET)
     .digest();
-  async function authenticate(token: string) {
+  async function authenticate(token: string, expected?: ExpectedLogin) {
     const principal = await verify(token);
+    if (expected && (principal.subject !== expected.subject || principal.sessionId !== expected.sessionId ||
+        principal.clientId !== expected.clientId || expected.clientId !== env.OATHWEAVE_NATIVE_CLIENT_ID))
+      throw new Error('Resource token does not match the requested native sign-in');
     requirePermissions(principal, [CHAT_SESSION_PERMISSION], { wildcards: false });
     if (agentServer && principal.claims.hive_installation !== agentServer) throw new Error('The token names another Agent server');
     const expiresAt = principal.expiresAt * 1000;

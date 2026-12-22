@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { docxMime, sampleDocx, samplePdf } from '../sample-documents.js';
 
 import type { FileInfoRecord, UserRecord } from '../../src/server/domain.js';
 import { bearer, createTestServer, firstChannelId, login, type TestServer } from './helpers.js';
@@ -39,13 +40,17 @@ async function member(server: TestServer, channelId: string, username: string): 
 const text = (value: string) => new TextEncoder().encode(value);
 
 describe('attachment and deleted-content collection', () => {
-  it('stops serving a deleted post’s attachments and removes their bytes at the next sweep', async () => {
+  it.each([
+    ['note.txt', 'text/plain', text('synthetic attachment')],
+    ['example.pdf', 'application/pdf', samplePdf],
+    ['example.docx', docxMime, sampleDocx()]
+  ] as const)('stops serving %s when its post is deleted and removes the bytes at the next sweep', async (name, mimeType, bytes) => {
     const server = await createTestServer();
     try {
       const token = await login(server);
       const channelId = await firstChannelId(server.app, token);
       const admin = user(server, 'admin');
-      const file = await server.services.files.storeFile({ userId: admin.id, channelId, name: 'note.txt', mimeType: 'text/plain', bytes: text('synthetic attachment') });
+      const file = await server.services.files.storeFile({ userId: admin.id, channelId, name, mimeType, bytes });
       const post = await server.services.posts.createPost({ actor: admin, channelId, message: 'with file', fileIds: [file.id] });
       expect((await server.app.request(`/api/v4/files/${file.id}`, { headers: bearer(token) })).status).toBe(200);
 

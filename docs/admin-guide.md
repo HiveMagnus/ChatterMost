@@ -89,8 +89,9 @@ For the environment-seeded bot, also coordinate `HERMES_BOT_TOKEN` in the
 protected server configuration before the next restart: bootstrap otherwise
 reapplies the old environment token. See [seeded bot configuration](hermes-compatibility.md#chattermost-bot-setup). Privileged bot API mutations also return an operation ID; administrators can reconcile it at `GET /admin/bot-operations/{operation_id}` without exposing the one-time token again.
 
-File uploads currently accept PNG, JPEG, GIF, WebP and plain text. General
-audio/video/document uploads are not implemented. Mobile background push is off
+Uploads accept PNG, JPEG, GIF, WebP, plain text, PDF and non-macro DOCX.
+[Document limits](privacy.md#files) apply to every client. Audio and video
+remain unsupported. Mobile background push is off
 unless a push proxy is configured; see [mobile push](clients.md#mobile-push). The public-links toggle affects metadata; the unauthenticated public
 file route remains denied. See [client limits](clients.md#current-limits-and-coverage).
 
