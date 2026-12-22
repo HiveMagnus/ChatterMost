@@ -41,8 +41,9 @@ that chat account: see [the Oathweave integration guide](docs/oathweave.md).
 That optional Oathweave bridge lets HiveXUI exchange an explicitly linked,
 resource-scoped identity for a short native browser session. Existing user IDs,
 roles, memberships, Mattermost sessions and agent credentials remain product-owned.
-This opt-in suite bridge is separate from generic upstream OAuth/discovery support
-advertised to native clients.
+Standalone browser and desktop users can also sign in through the
+[Oathweave portal](docs/oathweave.md#standalone-native-browser-sign-in).
+This requires a dedicated public client and an explicit account link.
 
 ## Use the official apps
 
@@ -55,9 +56,9 @@ advertised to native clients.
 
 The native mobile apps use the Mattermost-compatible API. The desktop app loads
 ChatterMost's native web client. Mobile background push needs an
-operator-configured push proxy; calls, upstream server plugins/marketplace and
-SSO are not implemented. Foreground
-messages use WebSocket delivery. [Client setup](docs/clients.md) explains TLS,
+operator-configured push proxy. Calls and upstream server plugins remain
+unsupported. Chat accepts PDF and non-macro DOCX documents up to 10 MiB each
+as authenticated downloads. Foreground messages use WebSocket delivery. [Client setup](docs/clients.md) explains TLS,
 version advertisement, troubleshooting and what the tests establish.
 
 ## Install the backend

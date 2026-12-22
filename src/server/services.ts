@@ -1,7 +1,8 @@
+import { validateDocument } from './document-upload.js';
 import { assertNewBotOperation, botOperationDigest, durableBotOperation, recordBotOperation } from './bot-operations.js';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { chatAgentServer, createChatIdentity } from './oathweave.js';
+import { chatAgentServer, createChatIdentity, type ExpectedLogin } from './oathweave.js';
 import { isExportedAction } from './audit-export.js';
 import path from 'node:path';
 
@@ -851,10 +852,10 @@ export class SessionService {
     return this.store.read(state=>Boolean(state.sessions.find(session=>session.id===sessionId)?.oathweaveContext));
   }
 
-  public async exchangeIdentity(token:string):Promise<LoginResult> {
+  public async exchangeIdentity(token:string, expected?: ExpectedLogin):Promise<LoginResult> {
     if(!this.identity)throw unauthorized();
     let identity;
-    try {identity=await this.identity.authenticate(token);} catch {throw unauthorized();}
+    try {identity=await this.identity.authenticate(token, expected);} catch {throw unauthorized();}
     const readUser = () => this.store.read(state => state.users.find(candidate => candidate.id === identity.localUserId));
     let user = readUser();
     if (!user && identity.identityKey && this.users) {
@@ -870,7 +871,7 @@ export class SessionService {
     }
     if (!user || user.disabledAt !== 0 || user.deleteAt !== 0 || user.isBot ||
         (identity.identityKey && user.oathweaveIdentityKey !== identity.identityKey)) throw unauthorized();
-    return this.createSession(user,'HiveXUI',{context:this.identity.seal(token),expiresAt:identity.expiresAt});
+    return this.createSession(user,expected ? 'Oathweave' : 'HiveXUI',{context:this.identity.seal(token),expiresAt:identity.expiresAt});
   }
 
   public async authenticateWebSession(token:string):Promise<AuthContext|null> {
@@ -2748,18 +2749,19 @@ export class FileService {
     if (input.bytes.byteLength > 25 * 1024 * 1024) {
       throw badRequest('File is too large');
     }
-    if (!isAllowedUpload(input.mimeType, input.bytes)) {
-      throw badRequest('Unsupported file type');
-    }
     const cleanName = sanitizeFilename(input.name);
+    if (cleanName.length > 210) throw badRequest('Attachment name is too long');
     const extension = path.extname(cleanName).replace(/^\./u, '');
+    const document = await validateDocument(extension, input.mimeType, input.bytes);
+    if (!document && !isAllowedUpload(input.mimeType, input.bytes)) throw badRequest('Unsupported file type');
+    const mimeType = document ?? input.mimeType;
     const id = createId();
     const storageKey = `${id}-${cleanName}`;
     const root = resolveDataPath(this.env.FILE_STORAGE_PATH);
     await mkdir(root, { recursive: true, mode: 0o700 });
     await writeFile(path.join(root, storageKey), input.bytes, { mode: 0o600 });
     const now = nowMs();
-    const dimensions = imageDimensions(input.mimeType, input.bytes);
+    const dimensions = imageDimensions(mimeType, input.bytes);
     const record: FileInfoRecord = {
       id,
       userId: input.userId,
@@ -2770,24 +2772,35 @@ export class FileService {
       name: cleanName,
       extension,
       size: input.bytes.byteLength,
-      mimeType: input.mimeType,
+      mimeType,
       width: dimensions.width,
       height: dimensions.height,
-      hasPreviewImage: input.mimeType.startsWith('image/'),
+      hasPreviewImage: mimeType.startsWith('image/'),
       storageKey,
       contentHash: createHash('sha256').update(input.bytes).digest('hex')
     };
-    await this.store.write((state) => {
-      state.files.push(record);
-      state.metrics.filesUploaded += 1;
-    });
+    // Membership or policy can change while the bytes are being validated and written.
+    try {
+      await this.store.write((state) => {
+        if (!state.privacySettings.enableFileAttachments ||
+            !state.channels.some(channel => channel.id === input.channelId && channel.deleteAt === 0) ||
+            !state.channelMembers.some(member => member.channelId === input.channelId && member.userId === input.userId))
+          throw forbidden('Attachment is no longer permitted');
+        state.files.push(record);
+        state.metrics.filesUploaded += 1;
+      });
+    } catch (error) {
+      // Only remove the new file on a known pre-commit refusal. Storage faults are indeterminate.
+      if (error instanceof HttpAppError) await rm(path.join(root, storageKey), { force: true });
+      throw error;
+    }
     await this.auditLog.record({
       actorUserId: input.userId,
       action: 'file.uploaded',
       targetId: record.id,
       metadata: {
         channel_id: input.channelId,
-        mime_type: input.mimeType,
+        mime_type: mimeType,
         size: input.bytes.byteLength
       }
     });

@@ -46,6 +46,18 @@ is not implemented.
 
 Uploads are checked against an allowlist and their file signatures. JSON requests are capped at 1 MiB, posts at 16,383 characters, and multipart requests at 30 MiB to limit state-amplification attacks.
 
+Each PDF or DOCX may contain up to 10 MiB. ChatterMost checks the filename,
+declared type and file structure. A client that sends a generic binary content
+type must still supply the correct extension and a valid file. PDF checks
+include its version header, cross-reference location and end marker. DOCX
+checks include the package content declaration, main document XML and size
+limits of 512 entries, 32 MiB declared expansion and 8 MiB main XML.
+Encrypted ZIP entries, embedded packages, macro-enabled declarations and
+active controls are refused. These are format checks, not malware scanning.
+Treat all downloads as untrusted. Documents never render inline. Preview
+and thumbnail requests also return binary attachments after a membership check.
+Deleted attachments follow the same retention procedure as images and text.
+
 ## Admin Controls
 
 Admins can change privacy-related settings from the System panel:

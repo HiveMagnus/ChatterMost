@@ -2980,9 +2980,11 @@ function renderAuth(kind) {
   document.body.innerHTML = '';
   applyTheme();
   const isSignup = kind === 'signup';
-  const invite = new URL(location.href).searchParams.get('invite') || '';
+  const params = new URL(location.href).searchParams;
+  const invite = params.get('invite') || '';
+  const refused = !isSignup && params.get('sso') === 'refused';
   const form = el('form', { class: 'form-stack' }, [
-    el('div', { class: 'notice error', 'data-error': '', text: '' }),
+    el('div', { class: 'notice error', 'data-error': '', role: 'alert', text: refused ? 'Oathweave sign-in failed. Check your account link and try again.' : '' }),
     isSignup ? el('label', { text: 'Invite code' }, [el('input', { name: 'invite_code', value: invite, required: true })]) : null,
     isSignup ? el('label', { text: 'Email' }, [el('input', { name: 'email', type: 'email', required: true })]) : null,
     el('label', { text: isSignup ? 'Username' : 'Username or email' }, [el('input', { name: 'login_id', required: true, autocomplete: 'username' })]),
@@ -3005,6 +3007,26 @@ function renderAuth(kind) {
       showError(error);
     }
   });
+  if (!isSignup) {
+    // A discovery failure must leave password sign-in available.
+    void api('/api/v4/sso/providers').then((providers) => {
+      if (!form.isConnected || !providers.oidc?.enabled) return;
+      const button = el('button', { type: 'button', class: 'ghost', text: 'Continue with Oathweave' });
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          const start = await api('/api/v4/auth/oathweave/start', { method: 'POST' });
+          const target = new URL(start.authorization_url);
+          if (target.protocol !== 'https:' || target.username || target.password) throw new Error();
+          location.assign(target.href);
+        } catch {
+          button.disabled = false;
+          showError(new Error('Could not start Oathweave sign-in. Try again.'));
+        }
+      });
+      form.append(button);
+    }).catch(() => {});
+  }
   document.body.append(el('main', { class: 'auth-shell' }, [
     el('section', { class: 'auth-panel' }, [
       el('h1', { text: isSignup ? 'Join ChatterMost' : 'ChatterMost' }),
@@ -3949,6 +3971,20 @@ function togglePostActions(event) {
   if (post) post.classList.toggle('actions-open');
 }
 
+// The timeline and Files panel use the same metadata and authenticated URL.
+function postAttachments(post) {
+  const metadataFiles = Array.isArray(post.metadata?.files) ? post.metadata.files : [];
+  return (post.file_ids || []).map((id) => {
+    const file = metadataFiles.find((item) => item && typeof item === 'object' && item.id === id);
+    return {
+      post,
+      fileName: typeof file?.name === 'string' && file.name ? file.name : 'Attachment ' + id.slice(0, 8),
+      isImage: typeof file?.mime_type === 'string' && file.mime_type.startsWith('image/'),
+      link: { href: '/api/v4/files/' + id, target: '_blank', rel: 'noopener noreferrer' }
+    };
+  });
+}
+
 function renderPost(post, grouped) {
   const user = state.users.find((item) => item.id === post.user_id) || { username: 'unknown' };
   const webhook = webhookPostIdentity(post, user);
@@ -3959,19 +3995,13 @@ function renderPost(post, grouped) {
     acc[reaction.emoji_name] = (acc[reaction.emoji_name] || 0) + 1;
     return acc;
   }, {});
-  const metadataFiles = Array.isArray(post.metadata?.files) ? post.metadata.files : [];
-  const files = (post.file_ids || []).map((id) => {
-    const fileInfo = metadataFiles.find((file) => file && typeof file === 'object' && file.id === id);
-    const fileName = typeof fileInfo?.name === 'string' && fileInfo.name ? fileInfo.name : 'Attachment ' + id.slice(0, 8);
-    const isImage = typeof fileInfo?.mime_type === 'string' && fileInfo.mime_type.startsWith('image/');
+  const files = postAttachments(post).map(({ link, fileName, isImage }) => {
     return el('a', {
-      class: 'file-preview-link',
-      href: '/api/v4/files/' + id,
-      target: '_blank', rel: 'noopener noreferrer',
+      ...link, class: 'file-preview-link',
       title: 'Open attachment',
       'aria-label': isImage ? 'Open attachment preview' : 'Attachment ' + fileName
     }, isImage ? [
-      el('img', { src: '/api/v4/files/' + id + '/preview', alt: 'Attachment preview' }),
+      el('img', { src: link.href + '/preview', alt: 'Attachment preview' }),
       el('span', { class: 'file-preview-hint', text: 'Open' })
     ] : [
       el('span', { class: 'file-attachment-label', text: '📎 ' + fileName })
@@ -4085,7 +4115,9 @@ function renderComposer() {
       fileUploadsDisabled() ? null : el('label', { class: 'file-picker', title: 'Attach files' }, [
         uiIcon('paperclip'),
         el('span', { class: 'file-picker-text', text: 'Attach files' }),
-        el('input', { name: 'files', type: 'file', multiple: true, 'aria-label': 'Attach files' })
+        el('input', { name: 'files', type: 'file', multiple: true, 'aria-label': 'Attach files',
+          accept: 'image/png,image/jpeg,image/gif,image/webp,text/plain,.txt,.pdf,.docx',
+          title: 'Attach an image, text file, PDF or DOCX. Documents up to 10 MiB.' })
       ]),
       renderEmojiPicker(),
       el('button', { type: 'submit', text: 'Send' })
@@ -4658,9 +4690,7 @@ function renderChannelMembers() {
 }
 
 function renderChannelFiles() {
-  const attachments = state.posts.flatMap((post) =>
-    (post.file_ids || []).map((fileId) => ({ post, fileId }))
-  );
+  const attachments = state.posts.filter((post) => !post.delete_at).flatMap(postAttachments);
   const box = el('div', { class: 'section' }, [
     el('h3', { text: 'Files' })
   ]);
@@ -4670,10 +4700,10 @@ function renderChannelFiles() {
   }
   for (const attachment of attachments.reverse()) {
     const user = state.users.find((item) => item.id === attachment.post.user_id);
-    box.append(el('a', { class: 'file-row', href: '/api/v4/files/' + attachment.fileId, target: '_blank', rel: 'noopener noreferrer' }, [
+    box.append(el('a', { ...attachment.link, class: 'file-row' }, [
       el('span', { class: 'file-row-icon', text: '📎' }),
       el('span', {}, [
-        el('span', { class: 'file-row-title', text: 'Attachment ' + attachment.fileId.slice(0, 8) }),
+        el('span', { class: 'file-row-title', text: attachment.fileName }),
         el('span', { class: 'file-row-meta', text: (user ? '@' + user.username : 'unknown') + ' · ' + new Date(attachment.post.create_at).toLocaleString() })
       ])
     ]));
