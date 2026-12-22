@@ -30,21 +30,29 @@ verify releases. The same supported upgrade paths and backups apply.
 | Compose 0.8.0 | A release after 0.9.0 | Upgrade to the **0.9.0 stepping stone** first, then to the target |
 | Published Compose 0.9.0, 0.12.2, 0.12.3 or 0.13.0 | Published Compose 0.13.2 | Run the verified **0.13.2 manager** with `upgrade 0.13.2` |
 | Published Compose 0.9.0, 0.12.3, 0.13.0 or 0.13.2 | Published Compose 0.14.0 | Run the verified **0.14.0 manager** with `upgrade 0.14.0` |
+| Published Compose 0.9.0, 0.13.0, 0.13.2 or 0.14.0 | Published Compose 0.14.2 | Run the verified **0.14.2 manager** with `upgrade 0.14.2` |
 | Published Compose 0.9.0, 0.13.2, 0.14.0 or 0.14.2 | Published Compose 0.14.3 | Run the verified **0.14.3 manager** with `upgrade 0.14.3` |
 | Published Compose 0.9.0, 0.13.2, 0.14.2 or 0.14.3 | Published Compose 0.14.4 | Run the verified **0.14.4 manager** with `upgrade 0.14.4` |
-| Compose 0.14.4 | Same version | No upgrade required; `start` checks/starts the selected release |
+| Published Compose 0.9.0, 0.14.2, 0.14.3 or 0.14.4 | Compose 0.15.0 | When the release is published, use the verified **0.15.0 manager** with `upgrade 0.15.0` |
+| Compose 0.15.0 | Same version | No upgrade required; `start` checks/starts the selected release |
 | Compose 0.9.0, 0.10.0, 0.11.0, 0.12.0, 0.12.2, 0.12.3 or 0.13.0 | A future release | Only when that published target explicitly lists the installed version in `release.json` → `upgrade_from` and the path has release-test coverage |
 | Compose with a recorded previous release | That previous release | `rollback`, only when generation, lineage and actual schema checks permit it |
 | Native SSH/systemd | Compatible newer native release | Verified backup, then the native staged migration/preflight/activation transaction |
 | Native SSH/systemd or JSON store | Compose | Separate authorized migration; not an ordinary version upgrade or a cross-installation `restore` |
 
-Release **0.14.4** accepts direct upgrades from **0.9.0**, **0.13.2**, **0.14.2** and **0.14.3**. An installation on 0.14.0 can upgrade through 0.14.2. An installation on 0.12.2, 0.12.3 or 0.13.0 can upgrade through 0.13.2. An installation on 0.12.0 can go through 0.12.2. An installation on 0.11.0 must first upgrade to 0.12.3,
-an installation on 0.10.0 must first upgrade to 0.12.2,
-an installation on 0.8.0 must first upgrade to the 0.9.0 stepping
-stone, an installation on 0.3.2 to 0.7.2 to the 0.8.0 stepping stone and then 0.9.0,
-and an older 0.2.3 installation must first upgrade to the historical 0.3.2 release
-using its verified manager; a direct 0.11.0 → 0.13.0, 0.10.0 → 0.13.0, 0.8.0 → 0.13.0, 0.7.2 → 0.13.0 or 0.2.3 → 0.13.0
-path is unsupported.
+The 0.15.0 policy accepts **0.9.0**, **0.14.2**, **0.14.3** and **0.14.4**.
+Use each intermediate version’s own verified manager and backup procedure.
+On 0.13.0, 0.13.2 or 0.14.0, go through 0.14.2. On 0.12.2 or 0.12.3,
+first install 0.13.2, then 0.14.2. From 0.12.0 or 0.10.0 start with
+0.12.2. From 0.11.0 start with 0.12.3. From 0.8.0 use 0.9.0.
+From 0.3.2 through 0.7.2 install 0.8.0 before 0.9.0. On 0.2.3 first
+use the historical 0.3.2 release and its verified manager.
+
+The [0.15.0 changes](releases.md#changes-in-0150) need no database migration.
+Keep native administrator login available during upgrade and rollback.
+Use the [standalone sign-in procedure](oathweave.md#standalone-native-browser-sign-in)
+only if enabling the optional Oathweave login.
+
 The `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.6.2`, `v0.6.3` and `v0.14.1` tags were never published as releases and are not upgrade targets.
 Do not infer a path from version ordering, source tags or the presence
 of an architecture-specific image. Failed candidate versions are not installations.
@@ -201,11 +209,11 @@ editing the mounted file alone does not reload the running process.
 2. Review the target's `upgrade_from`, infrastructure image digests and schema
    contract. Verify the current `status`, and take a backup with the new manager.
    Plan a brief interruption: backup drains the app and resumes it afterward if
-   it was running. In this example, both commands use the downloaded 0.14.4 tool:
+   it was running. In this example, both commands use the downloaded 0.15.0 tool:
 
    ```bash
-   ./chattermost-0.14.4/chattermost --directory /srv/chattermost status
-   ./chattermost-0.14.4/chattermost --directory /srv/chattermost backup
+   ./chattermost-0.15.0/chattermost --directory /srv/chattermost status
+   ./chattermost-0.15.0/chattermost --directory /srv/chattermost backup
    ```
 
    Save the printed backup path privately, copy the complete backup off-host and
@@ -216,11 +224,11 @@ editing the mounted file alone does not reload the running process.
 3. Request the exact version:
 
    ```bash
-   ./chattermost-0.14.4/chattermost --directory /srv/chattermost upgrade 0.14.4
+   ./chattermost-0.15.0/chattermost --directory /srv/chattermost upgrade 0.15.0
    /srv/chattermost/chattermost --directory /srv/chattermost status
    ```
 
-   The example assumes the download directory contains `chattermost-0.14.4/`;
+   The example assumes the download directory contains `chattermost-0.15.0/`;
    do not run it from inside that extracted directory with the same relative path.
    After a successful upgrade, the manager is installed at the installation root.
 4. Check public HTTPS ping/client configuration against the selected manifest's
@@ -240,7 +248,7 @@ and persistent volumes retain their installation identity.
 
 Use the manager for this sequence. Editing image variables, pulling images and
 running `docker compose up -d` alone bypasses release/path/recovery checks. The
-0.14.4 manager recognizes the reviewed PostgreSQL 16 and Redis 7.4 image pairs
+0.15.0 manager recognizes the reviewed PostgreSQL 16 and Redis 7.4 image pairs
 used by its supported source releases. During the maintenance window it pre-pulls
 the replacements, stops the writer, verifies the backup, then starts the
 patched services on the existing database volume. Allow time for the database
