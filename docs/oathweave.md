@@ -89,21 +89,67 @@ work independently. A linked Agent server continues to use the Ops sign-in flow.
    26-character local ID. Each local ID may appear only once when native SSO
    is enabled. Resolve collisions before starting. Never link by matching email,
    display name, password or invite. This flow does not provision accounts.
-2. Register a separate public browser client in Oathweave, for example
-   `hivexui-native-chat`, with audience `chattermost`, permission
-   `chattermost:session`, scopes `openid profile`, and the exact redirect
-   `https://chat.example.test/api/v4/auth/oathweave/callback`. Use your own
-   standalone HTTPS origin in place of the example. Do not reuse a portal
-   client or its origin. The token URL must be the trusted issuer's code
-   exchange endpoint. No client secret belongs in the browser.
-3. Set all three options in the protected server environment. Leaving all
+2. Add a dedicated public client policy to the existing Oathweave
+   `IAM_BROWSER_CLIENT_POLICIES` object. Preserve other entries and activate
+   the configuration before registration. The policy sets the maximum access.
+   Each person still needs `chattermost:session` on their Oathweave account.
+
+   ```json
+   {
+     "hivexui-native-chat": {
+       "audience": "chattermost",
+       "permissions": ["chattermost:session"]
+     }
+   }
+   ```
+
+3. Register the same name through Oathweave's authorized clients API. The
+   first-start suite bootstrap only accepts console callbacks. Standalone
+   chat has its own HTTPS origin and callback. Never reuse the console client.
+   Use an authorized operator account with `iam:clients:write`. This example
+   requests explicit user consent and uses a public client with S256 PKCE.
+   Chat requests the OpenID scopes `openid profile`. The example separates the
+   direct Oathweave API at `iam.example.test` from the HiveXUI portal at
+   `identity.example.test`.
+   Replace the example origins and use a protected mode-0600 file containing
+   the operator's short-lived Authorization header. Keep the credential out
+   of shell history and arguments. Remove that temporary file after use.
+
+   ```sh
+   curl --fail --silent --show-error --write-out '\nHTTP %{http_code}\n' \
+     --header "@${OATHWEAVE_HEADER_FILE:?supply a protected header file}" \
+     --header 'Content-Type: application/json' --data-binary @- \
+     https://iam.example.test/api/v1/clients <<'JSON'
+   {
+     "name": "hivexui-native-chat",
+     "clientType": "public",
+     "firstParty": false,
+     "grantTypes": ["authorization_code"],
+     "redirectUris": ["https://chat.example.test/api/v4/auth/oathweave/callback"]
+   }
+   JSON
+   ```
+
+   Check for HTTP 201 and `client.id` equal to `hivexui-native-chat`. If the
+   name exists or the ID differs, stop and review the policy and registration.
+   Never overwrite an unrelated client. Use the trusted issuer's own URL for
+   the token exchange. No client secret belongs in the browser.
+4. Set all three options in the protected ChatterMost environment. Leaving all
    unset disables the feature. An incomplete configuration fails at startup.
 
 ```dotenv
 OATHWEAVE_NATIVE_CLIENT_ID=hivexui-native-chat
 OATHWEAVE_NATIVE_AUTHORIZATION_URL=https://identity.example.test/auth/authorize
-OATHWEAVE_NATIVE_TOKEN_URL=https://identity.example.test/api/oathweave/oauth/token
+OATHWEAVE_NATIVE_TOKEN_URL=https://iam.example.test/api/v1/oauth/token
 ```
+
+Verify in two isolated browser sessions. Sign in with a password in one.
+In the other, decline the permission request and confirm that chat returns to
+login. Start again, review `chattermost:session` and approve. Confirm the local
+user ID with `GET /api/v4/users/me`. Ending the Oathweave session must make
+that request fail with 401 while the password session continues working.
+Repeat with an unmapped test identity to verify that matching email alone is
+refused.
 
 The login form checks `GET /api/v4/sso/providers` and starts an attempt with a
 same-origin `POST /api/v4/auth/oathweave/start`. The server holds the S256 PKCE
