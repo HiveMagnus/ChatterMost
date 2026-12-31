@@ -26,6 +26,11 @@ for image, expected in [
                     '--entrypoint', 'node', image, '-e', r"""
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+// Both final images install ws from the production lock. Check the shipped parser.
+const version = require('ws/package.json').version;
+assert.match(version, /^\d+\.\d+\.\d+$/);
+const [major, minor, patch] = version.split('.').map(Number);
+assert.ok(major > 8 || (major === 8 && (minor > 23 || (minor === 23 && patch >= 4))), `Expected ws >=8.23.4, got ${version}`);
 const hashes = require('./prisma-engines.json').sha256;
 const counts = [0, 0];
 for (const file of fs.readdirSync('node_modules', {recursive: true})) {
