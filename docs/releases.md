@@ -15,6 +15,11 @@ publish a new version only for an intentional distribution change. Client and
 Hermes instructions live in the [client guide](clients.md),
 [Hermes guide](hermes-compatibility.md) and [agent runbook](../AGENTS.md#installation-runbook-for-agents).
 
+## Changes in 0.15.1
+
+- Update the WebSocket parser to [ws 8.23.4](https://github.com/websockets/ws/releases/tag/8.23.4) to address denial of service from retained buffers, frame processing and decompression. Both final images check the installed parser during release testing.
+- Update Hono to 4.13.28. No schema or configuration changes are required.
+
 ## Changes in 0.15.0
 
 - Standalone web and desktop users can sign in with [Oathweave](oathweave.md#standalone-native-browser-sign-in) when an operator registers a dedicated client and links the account. Native password sign-in remains available. Mobile apps continue to use native login.
@@ -739,8 +744,8 @@ database migration was added. Publication does not alter an installed release.
 
 | Artifact | Meaning |
 | --- | --- |
-| `ghcr.io/hivemagnus/chattermost:0.15.0` | Multi-architecture application image |
-| `ghcr.io/hivemagnus/chattermost-migrator:0.15.0` | Matching one-off migrator |
+| `ghcr.io/hivemagnus/chattermost:0.15.1` | Multi-architecture application image |
+| `ghcr.io/hivemagnus/chattermost-migrator:0.15.1` | Matching one-off migrator |
 | `VERSION-amd64`, `VERSION-arm64` image tags | Native build outputs; may exist before all release checks finish |
 | `chattermost-VERSION.tar.gz` | Allowlisted bundle: manager, Compose, manifest, installation README, Apache license and notice |
 | `release.json` | Exact app/migrator/infrastructure digests, source revision, schema/lineage, platforms and permitted upgrade sources |
@@ -748,7 +753,7 @@ database migration was added. Publication does not alter an installed release.
 | `scan-*.json`, `lifecycle-proof-*.json` | Filtered vulnerability findings and sanitized native lifecycle evidence |
 
 Install a completed [GitHub release](https://github.com/HiveMagnus/ChatterMost/releases),
-not a candidate architecture tag. The 0.15.0 lifecycle covers upgrades from 0.14.4, 0.14.3, 0.14.2 and the 0.9.0 stepping stone. The application has one writer
+not a candidate architecture tag. The 0.15.1 lifecycle covers upgrades from 0.15.0, 0.14.4, 0.14.2 and the 0.9.0 stepping stone. The application has one writer
 and local WebSocket fanout. Both supported Linux architectures execute on native
 CI runners; there is no claim of emulated execution as native proof.
 
@@ -797,7 +802,7 @@ ones retroactively. See [GitHub's immutability documentation](https://docs.githu
    browser login and actual WebSocket event delivery on both architectures.
    Source backups use the new manager's CLI; posts and attachments written after
    upgrading must survive compatible rollback and target-backup restoration too.
-5. Inspect infrastructure digests as well as application changes. The 0.15.0
+5. Inspect infrastructure digests as well as application changes. The 0.15.1
    manager recognizes the exact historical and patched support image pairs.
    Review the running digests after upgrade, rollback and restore. Test each
    future change against retained volumes and refuse unknown pairs. PostgreSQL
@@ -847,7 +852,7 @@ A successful push is not installation proof. Dispatch the public verification
 workflow for the exact completed release:
 
 ```bash
-gh workflow run verify-public-release.yml --ref main -f version=0.15.0
+gh workflow run verify-public-release.yml --ref main -f version=0.15.1
 ```
 
 Substitute the newly published version. Check both native fresh-install jobs,
